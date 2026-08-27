@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import EMSApiClient
-from .const import CONF_EMAIL, CONF_HOST, CONF_PASSWORD, DOMAIN
+from .const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, DOMAIN
 from .coordinator import EMSCoreCoordinator
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
@@ -23,7 +23,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     client = EMSApiClient(
         session,
         entry.data[CONF_HOST],
-        entry.data[CONF_EMAIL],
+        entry.data[CONF_USERNAME],
         entry.data[CONF_PASSWORD],
     )
     coordinator = EMSCoreCoordinator(hass, client)

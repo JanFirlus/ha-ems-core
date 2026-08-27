@@ -10,14 +10,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import EMSApiClient, EMSApiError, EMSAuthError
-from .const import CONF_EMAIL, CONF_HOST, CONF_PASSWORD, DOMAIN
+from .const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
 STEP_USER_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST, default="http://homeassistant.local:8090"): str,
-        vol.Required(CONF_EMAIL): str,
+        vol.Required(CONF_USERNAME): str,
         vol.Required(CONF_PASSWORD): str,
     }
 )
@@ -25,7 +25,7 @@ STEP_USER_SCHEMA = vol.Schema(
 
 async def _validate(hass: HomeAssistant, data: dict[str, Any]) -> None:
     session = async_get_clientsession(hass)
-    client = EMSApiClient(session, data[CONF_HOST], data[CONF_EMAIL], data[CONF_PASSWORD])
+    client = EMSApiClient(session, data[CONF_HOST], data[CONF_USERNAME], data[CONF_PASSWORD])
     if not await client.health():
         raise EMSApiError("EMS-Core nicht erreichbar")
     await client.login()

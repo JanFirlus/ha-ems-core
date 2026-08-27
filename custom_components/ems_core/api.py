@@ -26,10 +26,10 @@ class EMSApiClient:
     verfolgen: bei 401 einmal neu einloggen und die Anfrage wiederholen.
     """
 
-    def __init__(self, session: aiohttp.ClientSession, host: str, email: str, password: str) -> None:
+    def __init__(self, session: aiohttp.ClientSession, host: str, username: str, password: str) -> None:
         self._session = session
         self._base_url = host.rstrip("/")
-        self._email = email
+        self._username = username
         self._password = password
         self._token: str | None = None
 
@@ -41,13 +41,13 @@ class EMSApiClient:
             raise EMSApiError(f"EMS-Core nicht erreichbar: {exc}") from exc
 
     async def login(self) -> None:
-        payload = {"email": self._email, "password": self._password}
+        payload = {"username": self._username, "password": self._password}
         try:
             async with self._session.post(
                 f"{self._base_url}/api/v1/auth/login", json=payload, timeout=TIMEOUT
             ) as resp:
                 if resp.status == 401:
-                    raise EMSAuthError("E-Mail oder Passwort falsch")
+                    raise EMSAuthError("Benutzername oder Passwort falsch")
                 resp.raise_for_status()
                 data = await resp.json()
         except aiohttp.ClientError as exc:

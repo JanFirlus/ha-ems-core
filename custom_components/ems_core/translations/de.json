@@ -6,14 +6,14 @@
         "description": "Zugangsdaten für deine EMS-Core-Instanz (gleicher Login wie im EMS-Dashboard).",
         "data": {
           "host": "EMS-Core-URL",
-          "email": "E-Mail",
+          "username": "Benutzername",
           "password": "Passwort"
         }
       }
     },
     "error": {
       "cannot_connect": "EMS-Core nicht erreichbar. URL prüfen.",
-      "invalid_auth": "E-Mail oder Passwort falsch.",
+      "invalid_auth": "Benutzername oder Passwort falsch.",
       "unknown": "Unerwarteter Fehler."
     },
     "abort": {

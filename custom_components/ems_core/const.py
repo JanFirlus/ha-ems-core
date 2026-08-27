@@ -4,7 +4,7 @@ from datetime import timedelta
 DOMAIN = "ems_core"
 
 CONF_HOST = "host"
-CONF_EMAIL = "email"
+CONF_USERNAME = "username"
 CONF_PASSWORD = "password"
 
 DEFAULT_SCAN_INTERVAL = timedelta(seconds=30)

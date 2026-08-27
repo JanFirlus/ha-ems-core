@@ -27,8 +27,8 @@ Einstellungen → Geräte & Dienste → Integration hinzufügen → "EMS Core" s
 
 Benötigt:
 - **EMS-Core-URL**, z.B. `http://192.168.10.7:8090` (ohne `/docs`, nur die Basis-URL)
-- **E-Mail** + **Passwort** eines EMS-Users (Admin-Rechte sind nicht nötig, ein
-  normaler `role: user`-Account reicht für alle Lesezugriffe)
+- **Benutzername** + **Passwort** eines EMS-Users (Admin-Rechte sind nicht nötig,
+  ein normaler `role: user`-Account reicht für alle Lesezugriffe)
 
 ## Entities
 
