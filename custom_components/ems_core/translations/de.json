@@ -19,5 +19,67 @@
     "abort": {
       "already_configured": "Diese EMS-Core-Instanz ist bereits eingerichtet."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "EMS Core Optionen",
+        "description": "Standard: Home Assistant bekommt nur Ladepunkte und Fahrzeuge (Energie, Kosten, erkanntes Fahrzeug, Ladeleistung).",
+        "data": {
+          "include_devices": "Alle EMS-Geräte melden (Gerätestatus, Energiefluss, §14a)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "energy_total": {
+        "name": "Energie gesamt"
+      },
+      "cost_total": {
+        "name": "Kosten gesamt"
+      },
+      "session_energy": {
+        "name": "Energie aktueller Ladevorgang"
+      },
+      "session_cost": {
+        "name": "Kosten aktueller Ladevorgang"
+      },
+      "last_session_energy": {
+        "name": "Energie letzter Ladevorgang"
+      },
+      "last_session_cost": {
+        "name": "Kosten letzter Ladevorgang"
+      },
+      "charge_power": {
+        "name": "Ladeleistung"
+      },
+      "vehicle": {
+        "name": "Fahrzeug"
+      },
+      "charge_point": {
+        "name": "Ladepunkt"
+      },
+      "soc": {
+        "name": "Ladestand"
+      },
+      "price": {
+        "name": "Strompreis Laden"
+      },
+      "grid_energy_total": {
+        "name": "Energie Netz gesamt"
+      },
+      "pv_energy_total": {
+        "name": "Energie PV gesamt"
+      }
+    },
+    "binary_sensor": {
+      "charging": {
+        "name": "Lädt"
+      },
+      "plugged": {
+        "name": "Fahrzeug angesteckt"
+      }
+    }
   }
 }

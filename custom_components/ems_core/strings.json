@@ -19,5 +19,67 @@
     "abort": {
       "already_configured": "This EMS-Core instance is already configured."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "EMS Core options",
+        "description": "Default: Home Assistant only gets charge points and vehicles (energy, cost, detected vehicle, charging power).",
+        "data": {
+          "include_devices": "Report all EMS devices (device status, energy flow, §14a)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "energy_total": {
+        "name": "Total energy"
+      },
+      "cost_total": {
+        "name": "Total cost"
+      },
+      "session_energy": {
+        "name": "Current session energy"
+      },
+      "session_cost": {
+        "name": "Current session cost"
+      },
+      "last_session_energy": {
+        "name": "Last session energy"
+      },
+      "last_session_cost": {
+        "name": "Last session cost"
+      },
+      "charge_power": {
+        "name": "Charging power"
+      },
+      "vehicle": {
+        "name": "Vehicle"
+      },
+      "charge_point": {
+        "name": "Charge point"
+      },
+      "soc": {
+        "name": "State of charge"
+      },
+      "price": {
+        "name": "Charging electricity price"
+      },
+      "grid_energy_total": {
+        "name": "Grid energy total"
+      },
+      "pv_energy_total": {
+        "name": "PV energy total"
+      }
+    },
+    "binary_sensor": {
+      "charging": {
+        "name": "Charging"
+      },
+      "plugged": {
+        "name": "Vehicle plugged in"
+      }
+    }
   }
 }

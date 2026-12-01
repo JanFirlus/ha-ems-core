@@ -1,4 +1,5 @@
-"""Binary-Sensor-Plattform für EMS-Core (Online-Status je Gerät + §14a aktiv)."""
+"""Binary-Sensor-Plattform für EMS-Core: Ladepunkte/Fahrzeuge (lädt, angesteckt),
+optional Online-Status je Gerät + §14a aktiv (alter Umfang)."""
 from __future__ import annotations
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
@@ -8,6 +9,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .charging import setup_charge_entities
 from .const import DOMAIN
 from .coordinator import EMSCoreCoordinator, EMSDeviceData
 from .sensor import device_info_for, hub_device_info
@@ -18,6 +20,11 @@ async def async_setup_entry(
 ) -> None:
     coordinator: EMSCoreCoordinator = hass.data[DOMAIN][entry.entry_id]
 
+    setup_charge_entities(coordinator, entry, async_add_entities, binary=True)
+    if not coordinator.include_devices:
+        return  # Standard: nur Ladepunkte und Fahrzeuge
+
+    # --- alter Umfang (Option "Alle EMS-Geräte melden") ---
     entities: list[BinarySensorEntity] = [EMSLoadManagementActiveSensor(coordinator, entry)]
     for device_id in coordinator.data.devices:
         entities.append(EMSDeviceOnlineSensor(coordinator, entry, device_id))

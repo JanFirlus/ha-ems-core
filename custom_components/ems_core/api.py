@@ -17,6 +17,10 @@ class EMSAuthError(EMSApiError):
     """Login fehlgeschlagen (falsche Zugangsdaten)."""
 
 
+class EMSNotFoundError(EMSApiError):
+    """Endpoint gibt es in dieser EMS-Version (noch) nicht."""
+
+
 class EMSApiClient:
     """Kapselt Login, Token-Refresh und GET-Zugriffe auf EMS-Core.
 
@@ -67,12 +71,17 @@ class EMSApiClient:
                     async with self._session.get(
                         f"{self._base_url}{path}", headers=self._auth_headers(), timeout=TIMEOUT
                     ) as retry_resp:
-                        retry_resp.raise_for_status()
-                        return await retry_resp.json()
-                resp.raise_for_status()
-                return await resp.json()
+                        return await self._json(retry_resp, path)
+                return await self._json(resp, path)
         except aiohttp.ClientError as exc:
             raise EMSApiError(f"EMS-Core nicht erreichbar: {exc}") from exc
+
+    @staticmethod
+    async def _json(resp: aiohttp.ClientResponse, path: str) -> Any:
+        if resp.status == 404:
+            raise EMSNotFoundError(f"{path} gibt es in dieser EMS-Version nicht")
+        resp.raise_for_status()
+        return await resp.json()
 
     def _auth_headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._token}"}
@@ -88,3 +97,7 @@ class EMSApiClient:
 
     async def get_loadmanagement(self) -> dict:
         return await self._get("/api/v1/loadmanagement/status")
+
+    async def get_charging_summary(self) -> dict:
+        """Energie/Kosten je Ladepunkt und Fahrzeug (EMS ab ems-stack mit /vehicles/summary)."""
+        return await self._get("/api/v1/vehicles/summary")
