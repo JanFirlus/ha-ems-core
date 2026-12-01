@@ -1,4 +1,5 @@
-"""Sensor-Plattform für EMS-Core."""
+"""Sensor-Plattform für EMS-Core: Ladepunkte/Fahrzeuge (charging.py), optional
+der alte Umfang (alle Geräte, Energiefluss, §14a) per Option."""
 from __future__ import annotations
 
 from typing import Any
@@ -10,6 +11,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .charging import setup_charge_entities
 from .const import DOMAIN, POWER_KEYS
 from .coordinator import EMSCoreCoordinator, EMSDeviceData
 
@@ -126,6 +128,11 @@ async def async_setup_entry(
 ) -> None:
     coordinator: EMSCoreCoordinator = hass.data[DOMAIN][entry.entry_id]
 
+    setup_charge_entities(coordinator, entry, async_add_entities, binary=False)
+    if not coordinator.include_devices:
+        return  # Standard: nur Ladepunkte und Fahrzeuge
+
+    # --- alter Umfang (Option "Alle EMS-Geräte melden") ---
     entities: list[SensorEntity] = []
     for device_id, device_data in coordinator.data.devices.items():
         entities.append(EMSDeviceSensor(coordinator, entry, device_id))

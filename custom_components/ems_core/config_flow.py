@@ -6,11 +6,18 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import EMSApiClient, EMSApiError, EMSAuthError
-from .const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, DOMAIN
+from .const import (
+    CONF_HOST,
+    CONF_INCLUDE_DEVICES,
+    CONF_PASSWORD,
+    CONF_USERNAME,
+    DEFAULT_INCLUDE_DEVICES,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +43,11 @@ class EMSCoreConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: config_entries.ConfigEntry) -> EMSCoreOptionsFlow:
+        return EMSCoreOptionsFlow()
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
@@ -60,3 +72,14 @@ class EMSCoreConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 )
 
         return self.async_show_form(step_id="user", data_schema=STEP_USER_SCHEMA, errors=errors)
+
+
+class EMSCoreOptionsFlow(config_entries.OptionsFlow):
+    """Optionen: Standard nur Ladepunkte/Fahrzeuge, optional alter Geräte-Umfang."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        current = self.config_entry.options.get(CONF_INCLUDE_DEVICES, DEFAULT_INCLUDE_DEVICES)
+        schema = vol.Schema({vol.Required(CONF_INCLUDE_DEVICES, default=current): bool})
+        return self.async_show_form(step_id="init", data_schema=schema)

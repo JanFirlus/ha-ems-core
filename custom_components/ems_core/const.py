@@ -7,7 +7,18 @@ CONF_HOST = "host"
 CONF_USERNAME = "username"
 CONF_PASSWORD = "password"
 
+# Option: zusätzlich alle EMS-Geräte, Energiefluss und §14a melden (alter
+# Umfang bis 0.1). Standard aus: die Integration meldet nur Ladepunkte und
+# Fahrzeuge (Energie, Kosten, erkanntes Fahrzeug, Ladeleistung).
+CONF_INCLUDE_DEVICES = "include_devices"
+DEFAULT_INCLUDE_DEVICES = False
+
 DEFAULT_SCAN_INTERVAL = timedelta(seconds=30)
+
+# unique_id-Präfixe der Ladeentitäten (alles andere = alter Geräte-Umfang)
+UID_CHARGE_POINT = "cp"
+UID_VEHICLE = "veh"
+UID_HUB = "hub"
 
 # Bekannte Leistungs-Keys in den Adapter-Detail-Dicts, gleiche Liste wie
 # POWER_KEYS in ems-stack/ems-core/app/api/energyflow.py und
