@@ -17,15 +17,17 @@ HOST = "http://ems.local:8090"
 SUMMARY = {
     "currency": "EUR",
     "price_ct_kwh": 28.5,
+    "feedin_ct_kwh": 8.0,
     "charge_points": [
         {
             "id": "wb1", "name": "Garage", "online": True, "vehicle_connected": True, "charging": True,
             "power_w": 11000.0, "vehicle_id": "elroq", "vehicle_name": "Elroq",
             "energy_total_kwh": 35.0, "cost_total_eur": 10.0, "sessions": 4,
+            "grid_total_kwh": 25.0, "pv_total_kwh": 10.0,
             "last_session": {"id": "c", "wallbox_id": "wb1", "wallbox_name": "Garage", "vehicle_id": "buzz",
                              "vehicle_name": "ID. Buzz", "started_at": "2026-12-01T10:00:00+00:00",
                              "ended_at": "2026-12-01T12:00:00+00:00", "energy_kwh": 10.0, "cost_eur": 2.5,
-                             "cost_estimated": False},
+                             "grid_kwh": 7.0, "pv_kwh": 3.0, "cost_estimated": False},
             "current_session": {"id": "live", "wallbox_id": "wb1", "wallbox_name": "Garage",
                                 "vehicle_id": "elroq", "vehicle_name": "Elroq",
                                 "started_at": "2026-12-01T18:00:00+00:00", "ended_at": None,
@@ -95,6 +97,9 @@ async def test_default_only_charge_points_and_vehicles(hass: HomeAssistant, aioc
     assert float(cost.state) == 10.0 and cost.attributes["unit_of_measurement"] == "EUR"
     assert cost.attributes["state_class"] == "total"
 
+    pv = hass.states.get(uids["cp_wb1_pv_energy_total"])
+    assert float(pv.state) == 10.0 and pv.attributes["state_class"] == "total_increasing"
+    assert float(hass.states.get(uids["cp_wb1_grid_energy_total"]).state) == 25.0
     assert hass.states.get(uids["cp_wb1_vehicle"]).state == "Elroq"
     assert float(hass.states.get(uids["cp_wb1_power"]).state) == 11000.0
     assert hass.states.get(uids["cp_wb1_charging"]).state == "on"
@@ -102,6 +107,7 @@ async def test_default_only_charge_points_and_vehicles(hass: HomeAssistant, aioc
     assert float(hass.states.get(uids["cp_wb1_session_energy"]).state) == 4.0
     last = hass.states.get(uids["cp_wb1_last_session_cost"])
     assert float(last.state) == 2.5 and last.attributes["vehicle"] == "ID. Buzz"
+    assert last.attributes["pv_kwh"] == 3.0
 
     assert float(hass.states.get(uids["veh_buzz_energy_total"]).state) == 30.0
     assert float(hass.states.get(uids["veh_buzz_cost_total"]).state) == 8.5
@@ -112,6 +118,7 @@ async def test_default_only_charge_points_and_vehicles(hass: HomeAssistant, aioc
 
     price = hass.states.get(uids["hub_price"])
     assert float(price.state) == 0.285 and price.attributes["unit_of_measurement"] == "EUR/kWh"
+    assert price.attributes["feedin_per_kwh"] == 0.08
 
 
 async def test_new_vehicle_appears_without_reload(hass: HomeAssistant, aioclient_mock):

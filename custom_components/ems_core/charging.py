@@ -4,8 +4,9 @@ Je Ladepunkt und je Fahrzeug ein HA-Gerät unter dem "EMS Core"-Hub:
 Energie und Kosten gesamt (fürs Energie-Dashboard), aktueller und letzter
 Ladevorgang, erkanntes Fahrzeug bzw. Ladepunkt, Ladeleistung, lädt/angesteckt.
 
-Kosten = Netzpreis zur Ladezeit laut EMS (Octopus-Tarif bzw. Fallback-Preis),
-berechnet im EMS - Home Assistant rechnet nichts nach.
+Kosten laut EMS: Netzanteil zum Netzpreis zur Ladezeit (Octopus-Tarif bzw.
+Fallback), PV-Anteil zur entgangenen Einspeisevergütung - berechnet im EMS,
+Home Assistant rechnet nichts nach.
 
 Neue Ladepunkte/Fahrzeuge im EMS erscheinen ohne Neuladen (Listener auf den
 Coordinator); gelöschte werden unavailable.
@@ -57,6 +58,8 @@ def _session_attrs(item: dict[str, Any], key: str) -> dict[str, Any]:
         "vehicle": session.get("vehicle_name"),
         "energy_kwh": session.get("energy_kwh"),
         "cost": session.get("cost_eur"),
+        "grid_kwh": session.get("grid_kwh"),
+        "pv_kwh": session.get("pv_kwh"),
         "cost_estimated": session.get("cost_estimated"),
     }
 
@@ -84,6 +87,24 @@ ENERGY_TOTAL = EMSChargeSensorDescription(
     suggested_display_precision=2,
     value_fn=lambda d: d.get("energy_total_kwh"),
     attrs_fn=lambda d: {"sessions": d.get("sessions")},
+)
+GRID_TOTAL = EMSChargeSensorDescription(
+    key="grid_energy_total",
+    translation_key="grid_energy_total",
+    device_class=SensorDeviceClass.ENERGY,
+    state_class=SensorStateClass.TOTAL_INCREASING,
+    native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+    suggested_display_precision=2,
+    value_fn=lambda d: d.get("grid_total_kwh"),
+)
+PV_TOTAL = EMSChargeSensorDescription(
+    key="pv_energy_total",
+    translation_key="pv_energy_total",
+    device_class=SensorDeviceClass.ENERGY,
+    state_class=SensorStateClass.TOTAL_INCREASING,
+    native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+    suggested_display_precision=2,
+    value_fn=lambda d: d.get("pv_total_kwh"),
 )
 COST_TOTAL = EMSChargeSensorDescription(
     key="cost_total",
@@ -150,6 +171,8 @@ CHARGE_POINT_SENSORS: tuple[EMSChargeSensorDescription, ...] = (
         attrs_fn=lambda d: {"vehicle_id": d.get("vehicle_id")},
     ),
     ENERGY_TOTAL,
+    GRID_TOTAL,
+    PV_TOTAL,
     COST_TOTAL,
     SESSION_ENERGY,
     SESSION_COST,
@@ -176,6 +199,8 @@ VEHICLE_SENSORS: tuple[EMSChargeSensorDescription, ...] = (
         value_fn=lambda d: d.get("soc_percent"),
     ),
     ENERGY_TOTAL,
+    GRID_TOTAL,
+    PV_TOTAL,
     COST_TOTAL,
     SESSION_ENERGY,
     SESSION_COST,
@@ -295,6 +320,12 @@ class EMSPriceSensor(CoordinatorEntity[EMSCoreCoordinator], SensorEntity):
     def native_value(self) -> float | None:
         ct = self.coordinator.data.price_ct_kwh
         return None if ct is None else round(ct / 100, 5)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        # Wert einer PV-kWh beim Laden (entgangene Einspeisevergütung)
+        ct = self.coordinator.data.feedin_ct_kwh
+        return {"feedin_per_kwh": None if ct is None else round(ct / 100, 5)}
 
 
 def _build(coordinator: EMSCoreCoordinator, entry: ConfigEntry, binary: bool,

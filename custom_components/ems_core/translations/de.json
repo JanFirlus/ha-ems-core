@@ -65,6 +65,12 @@
       },
       "price": {
         "name": "Strompreis Laden"
+      },
+      "grid_energy_total": {
+        "name": "Energie Netz gesamt"
+      },
+      "pv_energy_total": {
+        "name": "Energie PV gesamt"
       }
     },
     "binary_sensor": {

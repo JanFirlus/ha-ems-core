@@ -37,6 +37,7 @@ class EMSCoreData:
     charge_points: dict[str, dict[str, Any]] = field(default_factory=dict)
     vehicles: dict[str, dict[str, Any]] = field(default_factory=dict)
     price_ct_kwh: float | None = None
+    feedin_ct_kwh: float | None = None
     currency: str = "EUR"
     summary_supported: bool = True
 
@@ -98,5 +99,6 @@ class EMSCoreCoordinator(DataUpdateCoordinator[EMSCoreData]):
             data.charge_points = {p["id"]: p for p in summary.get("charge_points") or []}
             data.vehicles = {v["id"]: v for v in summary.get("vehicles") or []}
             data.price_ct_kwh = summary.get("price_ct_kwh")
+            data.feedin_ct_kwh = summary.get("feedin_ct_kwh")
             data.currency = summary.get("currency") or "EUR"
         return data

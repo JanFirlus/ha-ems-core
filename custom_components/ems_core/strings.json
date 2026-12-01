@@ -65,6 +65,12 @@
       },
       "price": {
         "name": "Charging electricity price"
+      },
+      "grid_energy_total": {
+        "name": "Grid energy total"
+      },
+      "pv_energy_total": {
+        "name": "PV energy total"
       }
     },
     "binary_sensor": {

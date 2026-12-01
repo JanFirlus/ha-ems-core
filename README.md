@@ -39,19 +39,23 @@ viel geladen hat und was es gekostet hat. Datenquelle ist
 `/api/v1/vehicles/summary` im EMS (braucht ein aktuelles ems-stack).
 
 - Je **Ladepunkt** ein HA-Gerät (gleiche Geräte-ID wie früher die Wallbox):
-  Ladeleistung, erkanntes Fahrzeug, Energie/Kosten gesamt, Energie/Kosten
+  Ladeleistung, erkanntes Fahrzeug, Energie/Kosten gesamt, Energie davon
+  aus Netz bzw. PV gesamt, Energie/Kosten
   aktueller Ladevorgang, Energie/Kosten letzter Ladevorgang (Beginn, Ende,
   Fahrzeug als Attribute), `binary_sensor` Lädt und Fahrzeug angesteckt
 - Je **Fahrzeug** ein HA-Gerät: Ladeleistung, Ladepunkt, an dem es gerade
   lädt, Ladestand (nur wenn das EMS einen SoC hat, z. B. über Octopus),
-  Energie/Kosten gesamt, aktueller und letzter Ladevorgang, `binary_sensor` Lädt
-- Unter dem "EMS Core"-Hub: Strompreis, mit dem das EMS gerade rechnet (EUR/kWh)
+  Energie/Kosten gesamt, Netz-/PV-Energie gesamt, aktueller und letzter
+  Ladevorgang, `binary_sensor` Lädt
+- Unter dem "EMS Core"-Hub: Strompreis, mit dem das EMS gerade rechnet (EUR/kWh,
+  Attribut `feedin_per_kwh` = Wert einer PV-kWh)
 
 "Energie gesamt" ist `total_increasing` (kWh) und passt direkt ins
 Energie-Dashboard (z. B. als eigener Verbraucher je Fahrzeug), "Kosten
-gesamt" ist `monetary`/`total` in EUR. Die Kosten rechnet das EMS: Netzpreis
-zur Ladezeit (Octopus-Tarif, sonst Fallback-Preis aus dem EMS), ohne
-PV-Abzug; ältere Ladevorgänge sind aus der Energie-Historie geschätzt
+gesamt" ist `monetary`/`total` in EUR. Die Kosten rechnet das EMS: der
+Netzanteil zum Netzpreis zur Ladezeit (Octopus-Tarif, sonst Fallback-Preis),
+der PV-Anteil kostenlos abzüglich der entgangenen Einspeisevergütung
+(Einstellung im EMS); ältere Ladevorgänge sind aus der Energie-Historie geschätzt
 (Attribut `cost_estimated`). Wird ein Ladevorgang im EMS nachträglich einem
 anderen Fahrzeug zugeordnet, verschieben sich die Fahrzeug-Summen
 entsprechend.
