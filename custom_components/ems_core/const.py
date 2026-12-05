@@ -6,6 +6,9 @@ DOMAIN = "ems_core"
 CONF_HOST = "host"
 CONF_USERNAME = "username"
 CONF_PASSWORD = "password"
+# Refresh-Sitzung im EMS (ab 0.3): ersetzt das gespeicherte Passwort, geht mit 2FA
+CONF_REFRESH_TOKEN = "refresh_token"
+CONF_OTP = "otp"
 
 # Option: zusätzlich alle EMS-Geräte, Energiefluss und §14a melden (alter
 # Umfang bis 0.1). Standard aus: die Integration meldet nur Ladepunkte und

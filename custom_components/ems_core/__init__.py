@@ -23,6 +23,7 @@ from .const import (
     CONF_HOST,
     CONF_INCLUDE_DEVICES,
     CONF_PASSWORD,
+    CONF_REFRESH_TOKEN,
     CONF_USERNAME,
     DEFAULT_INCLUDE_DEVICES,
     DOMAIN,
@@ -41,8 +42,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     client = EMSApiClient(
         session,
         entry.data[CONF_HOST],
-        entry.data[CONF_USERNAME],
-        entry.data[CONF_PASSWORD],
+        entry.data.get(CONF_USERNAME),
+        entry.data.get(CONF_PASSWORD),
+        refresh_token=entry.data.get(CONF_REFRESH_TOKEN),
     )
     coordinator = EMSCoreCoordinator(hass, client, include_devices(entry))
     await coordinator.async_config_entry_first_refresh()
