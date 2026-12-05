@@ -31,6 +31,20 @@ Benötigt:
 - **EMS-Core-URL**, z.B. `http://192.168.10.7:8090` (ohne `/docs`, nur die Basis-URL)
 - **Benutzername** + **Passwort** eines EMS-Users (Admin-Rechte sind nicht nötig,
   ein normaler `role: user`-Account reicht für alle Lesezugriffe)
+- bei aktiver **2FA** einmalig den Code aus der Authenticator-App (oder einen
+  Wiederherstellungscode)
+
+Die URL wird vom Home-Assistant-Server aus aufgerufen, nicht vom Handy. Ist der
+Hostname dort nicht auflösbar, die IP-Adresse eintragen. Die Fehlermeldung im
+Dialog nennt den Grund (Name nicht auflösbar, Verbindung abgelehnt, keine
+Antwort, zu viele Fehlversuche).
+
+Ab 0.3 speichert die Integration **kein Passwort**, sondern eine Anmeldung des
+EMS (Refresh-Sitzung). Sie steht im EMS unter „Mein Konto → Angemeldete Apps“
+als „Home Assistant“ und bleibt gültig, solange HA sie nutzt. Wird sie dort
+widerrufen oder 2FA neu eingeschaltet, zeigt HA „Erneut anmelden“. Einträge aus
+0.2 (mit Passwort) laufen weiter, bis das EMS den Login ablehnt (z. B. wegen
+2FA), dann fragt HA ebenfalls nach Passwort und Code.
 
 ## Entities
 
@@ -88,9 +102,9 @@ Poll-Intervall: 30s (fest).
 - Mit "Alle EMS-Geräte melden": neue Geräte, die im EMS **nach** dem
   Einrichten angelegt werden, tauchen erst nach einem Neuladen der
   Integration auf (Ladepunkte/Fahrzeuge dagegen sofort).
-- Das EMS-Login-Token läuft nach 30 Minuten ab (Server-Default); die
-  Integration loggt sich bei Bedarf automatisch neu ein, das ist normal und
-  braucht kein manuelles Eingreifen.
+- Das EMS-Access-Token läuft nach 30 Minuten ab (Server-Default); die
+  Integration holt sich über ihre Sitzung automatisch ein neues, ohne Passwort
+  und ohne 2FA-Code.
 
 ## Tests
 

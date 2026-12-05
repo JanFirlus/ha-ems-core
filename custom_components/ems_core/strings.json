@@ -3,21 +3,38 @@
     "step": {
       "user": {
         "title": "Connect to EMS Core",
-        "description": "Credentials for your EMS-Core instance (same login as the EMS dashboard).",
+        "description": "Credentials for your EMS-Core instance (same login as the EMS dashboard). The URL must be reachable from the Home Assistant server. Home Assistant stores no password but a login session that shows up in the EMS under \"My account → Signed-in apps\" as \"Home Assistant\".",
         "data": {
           "host": "EMS-Core URL",
           "username": "Username",
           "password": "Password"
         }
+      },
+      "otp": {
+        "title": "Two-factor confirmation",
+        "description": "Two-factor authentication is enabled for this user. Enter the code from your authenticator app or a recovery code. Home Assistant won't need a code afterwards.",
+        "data": {
+          "otp": "Confirmation code"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to EMS again",
+        "description": "Home Assistant's EMS login expired or was revoked (e.g. after enabling 2FA). Enter the password for {username}.",
+        "data": {
+          "password": "Password"
+        }
       }
     },
     "error": {
-      "cannot_connect": "Could not reach EMS-Core. Check the URL.",
+      "cannot_connect": "Could not reach EMS-Core: {reason}. Check the URL.",
       "invalid_auth": "Invalid username or password.",
+      "invalid_otp": "Confirmation code wrong or already used.",
+      "too_many_attempts": "Too many failed attempts, the EMS has locked sign-in. Try again in {minutes} min.",
       "unknown": "Unexpected error."
     },
     "abort": {
-      "already_configured": "This EMS-Core instance is already configured."
+      "already_configured": "This EMS-Core instance is already configured.",
+      "reauth_successful": "Signed in again."
     }
   },
   "options": {

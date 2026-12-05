@@ -12,9 +12,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import EMSApiClient, EMSApiError, EMSNotFoundError
+from .api import EMSApiClient, EMSApiError, EMSAuthError, EMSNotFoundError
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -79,6 +80,10 @@ class EMSCoreCoordinator(DataUpdateCoordinator[EMSCoreData]):
                 )
             else:
                 summary, devices, status_list, energyflow, loadmanagement = await self._summary(), [], [], {}, {}
+        except EMSAuthError as exc:
+            # Sitzung widerrufen/abgelaufen, Passwort geändert oder 2FA neu aktiv:
+            # HA zeigt "Erneut anmelden" statt endlos weiter zu pollen.
+            raise ConfigEntryAuthFailed(str(exc)) from exc
         except EMSApiError as exc:
             raise UpdateFailed(str(exc)) from exc
 

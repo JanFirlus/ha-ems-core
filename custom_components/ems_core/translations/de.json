@@ -3,21 +3,38 @@
     "step": {
       "user": {
         "title": "Mit EMS Core verbinden",
-        "description": "Zugangsdaten für deine EMS-Core-Instanz (gleicher Login wie im EMS-Dashboard).",
+        "description": "Zugangsdaten für deine EMS-Core-Instanz (gleicher Login wie im EMS-Dashboard). Die URL muss vom Home-Assistant-Server aus erreichbar sein. Home Assistant speichert kein Passwort, sondern eine Anmeldung, die im EMS unter „Mein Konto → Angemeldete Apps“ als „Home Assistant“ erscheint.",
         "data": {
           "host": "EMS-Core-URL",
           "username": "Benutzername",
           "password": "Passwort"
         }
+      },
+      "otp": {
+        "title": "Zwei-Faktor-Bestätigung",
+        "description": "Für diesen Benutzer ist 2FA aktiv. Code aus der Authenticator-App oder einen Wiederherstellungscode eingeben. Danach braucht Home Assistant keinen Code mehr.",
+        "data": {
+          "otp": "Bestätigungscode"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Erneut am EMS anmelden",
+        "description": "Die Anmeldung von Home Assistant am EMS ist abgelaufen oder wurde widerrufen (z. B. nach dem Einschalten von 2FA). Passwort für {username} eingeben.",
+        "data": {
+          "password": "Passwort"
+        }
       }
     },
     "error": {
-      "cannot_connect": "EMS-Core nicht erreichbar. URL prüfen.",
+      "cannot_connect": "EMS-Core nicht erreichbar: {reason}. URL prüfen.",
       "invalid_auth": "Benutzername oder Passwort falsch.",
+      "invalid_otp": "Bestätigungscode falsch oder schon benutzt.",
+      "too_many_attempts": "Zu viele Fehlversuche, das EMS sperrt die Anmeldung. In {minutes} min erneut versuchen.",
       "unknown": "Unerwarteter Fehler."
     },
     "abort": {
-      "already_configured": "Diese EMS-Core-Instanz ist bereits eingerichtet."
+      "already_configured": "Diese EMS-Core-Instanz ist bereits eingerichtet.",
+      "reauth_successful": "Erneut angemeldet."
     }
   },
   "options": {
