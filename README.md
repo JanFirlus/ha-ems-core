@@ -46,6 +46,12 @@ widerrufen oder 2FA neu eingeschaltet, zeigt HA „Erneut anmelden“. Einträge
 0.2 (mit Passwort) laufen weiter, bis das EMS den Login ablehnt (z. B. wegen
 2FA), dann fragt HA ebenfalls nach Passwort und Code.
 
+### Logo
+
+Das Logo liegt in `custom_components/ems_core/brand/` (`icon.png` 256 px,
+`icon@2x.png` 512 px). Home Assistant ab 2026.3 zeigt es nach einem Neustart
+unter Geräte & Dienste an. Ältere Versionen ignorieren den Ordner.
+
 ## Entities
 
 **Standard (ab 0.2): nur Ladepunkte und Fahrzeuge** – welches Fahrzeug wie
