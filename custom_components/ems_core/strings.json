@@ -255,7 +255,7 @@
   "services": {
     "set_departure": {
       "name": "Set departure",
-      "description": "Plans a one-time departure in the EMS. The EMS decides how to reach the target SoC by then (PV, cheap times, Octopus).",
+      "description": "Plans a one-time departure in the EMS. The EMS decides how to reach the target SoC by then (PV, cheap times, energy supplier).",
       "fields": {
         "device_id": {
           "name": "Vehicle",

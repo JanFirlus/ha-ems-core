@@ -104,7 +104,20 @@ class EMSChargeModeSelect(_PointEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        return [m["label"] for m in self._modes()]
+        # Modi ohne passenden Anbieter (available=false, z. B. kein Octopus-Gerät
+        # oder kein Tarif mit wechselnden Preisen) nur, wenn der Ladepunkt sie nutzt
+        point = self._point
+        current = point.get("mode") if point else None
+        return [m["label"] for m in self._modes() if m.get("available", True) or m["id"] == current]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        point = self._point
+        mode = next((m for m in self._modes() if point and m["id"] == point.get("mode")), None)
+        if not mode:
+            return None
+        return {"mode_id": mode["id"], "provider": mode.get("provider"), "hint": mode.get("hint"),
+                "available": mode.get("available", True)}
 
     @property
     def current_option(self) -> str | None:

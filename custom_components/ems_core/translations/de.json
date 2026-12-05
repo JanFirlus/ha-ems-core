@@ -255,7 +255,7 @@
   "services": {
     "set_departure": {
       "name": "Abfahrt planen",
-      "description": "Legt im EMS eine einmalige Abfahrt an. Wie der Ziel-SoC bis dahin erreicht wird (PV, günstige Zeiten, Octopus), entscheidet das EMS.",
+      "description": "Legt im EMS eine einmalige Abfahrt an. Wie der Ziel-SoC bis dahin erreicht wird (PV, günstige Zeiten, Stromanbieter), entscheidet das EMS.",
       "fields": {
         "device_id": {
           "name": "Fahrzeug",
