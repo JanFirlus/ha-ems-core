@@ -231,6 +231,9 @@
       },
       "price_control_rule": {
         "name": "Preissteuerung"
+      },
+      "test_14a": {
+        "name": "§14a-Test (Simulation)"
       }
     },
     "time": {
