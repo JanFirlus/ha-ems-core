@@ -1,0 +1,24 @@
+set_departure:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          filter:
+            - integration: ems_core
+              model: Fahrzeug
+    departure:
+      required: true
+      selector:
+        datetime:
+    target_soc:
+      default: 80
+      selector:
+        number:
+          min: 10
+          max: 100
+          step: 5
+          unit_of_measurement: "%"
+    label:
+      selector:
+        text:

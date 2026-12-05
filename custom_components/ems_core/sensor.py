@@ -1,11 +1,15 @@
-"""Sensor-Plattform für EMS-Core: Ladepunkte/Fahrzeuge (charging.py), optional
-der alte Umfang (alle Geräte, Energiefluss, §14a) per Option."""
+"""Sensor-Plattform für EMS-Core.
+
+Immer: Ladepunkte/Fahrzeuge (charging.py, controls.py), Energiefluss,
+Zählerstände, Preis, §14a (hub.py), Wärmepumpen (heat.py). Optional
+(Erweitert): Rohwert je EMS-Gerät als Diagnose-Sensor (alter Geräte-Umfang)."""
 from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -13,7 +17,10 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .charging import setup_charge_entities
 from .const import DOMAIN, POWER_KEYS
+from .controls import EMSChargeStatusSensor, EMSNextDepartureSensor, setup_point_entities, setup_vehicle_entities
 from .coordinator import EMSCoreCoordinator, EMSDeviceData
+from .heat import setup_heat_sensors
+from .hub import setup_hub_sensors
 
 
 def extract_power_w(detail: dict[str, Any] | None) -> float | None:
@@ -102,15 +109,6 @@ def estimate_battery_time(detail: dict[str, Any] | None) -> str | None:
     return None
 
 
-def hub_device_info(entry: ConfigEntry) -> DeviceInfo:
-    return DeviceInfo(
-        identifiers={(DOMAIN, entry.entry_id)},
-        name="EMS Core",
-        manufacturer="EMS",
-        model="EMS Core",
-    )
-
-
 def device_info_for(entry: ConfigEntry, device_id: str, device_data: EMSDeviceData | None) -> DeviceInfo:
     name = device_data.device["name"] if device_data else device_id
     vendor = device_data.device.get("vendor") if device_data else None
@@ -129,31 +127,19 @@ async def async_setup_entry(
     coordinator: EMSCoreCoordinator = hass.data[DOMAIN][entry.entry_id]
 
     setup_charge_entities(coordinator, entry, async_add_entities, binary=False)
-    if not coordinator.include_devices:
-        return  # Standard: nur Ladepunkte und Fahrzeuge
+    setup_point_entities(coordinator, entry, async_add_entities, EMSChargeStatusSensor, needs_control=False)
+    setup_vehicle_entities(coordinator, entry, async_add_entities, EMSNextDepartureSensor)
+    setup_hub_sensors(coordinator, entry, async_add_entities)
+    setup_heat_sensors(coordinator, entry, async_add_entities)
+    if not coordinator.device_values:
+        return
 
-    # --- alter Umfang (Option "Alle EMS-Geräte melden") ---
+    # --- Erweitert: Rohwert je EMS-Gerät (alter Geräte-Umfang, gleiche IDs) ---
     entities: list[SensorEntity] = []
     for device_id, device_data in coordinator.data.devices.items():
         entities.append(EMSDeviceSensor(coordinator, entry, device_id))
         if device_data.device.get("category") == "battery":
             entities.append(EMSBatteryTimeSensor(coordinator, entry, device_id))
-
-    entities.extend(
-        [
-            EMSEnergyFlowSensor(coordinator, entry, "pv_production_w", "PV-Erzeugung", SensorDeviceClass.POWER, "W"),
-            EMSEnergyFlowSensor(coordinator, entry, "grid_import_w", "Netzbezug", SensorDeviceClass.POWER, "W"),
-            EMSEnergyFlowSensor(coordinator, entry, "grid_export_w", "Netzeinspeisung", SensorDeviceClass.POWER, "W"),
-            EMSEnergyFlowSensor(coordinator, entry, "house_consumption_w", "Hausverbrauch", SensorDeviceClass.POWER, "W"),
-            EMSEnergyFlowSensor(coordinator, entry, "consumer_w", "Verbraucher", SensorDeviceClass.POWER, "W"),
-            EMSEnergyFlowSensor(coordinator, entry, "battery_power_w", "Akku-Leistung", SensorDeviceClass.POWER, "W"),
-            EMSEnergyFlowSensor(coordinator, entry, "battery_soc_percent", "Akku-SOC", SensorDeviceClass.BATTERY, "%"),
-            EMSLoadManagementSensor(coordinator, entry, "limit_w", "§14a Limit"),
-            EMSLoadManagementSensor(coordinator, entry, "available_w", "§14a Verfügbar"),
-            EMSLoadManagementSensor(coordinator, entry, "baseline_reserve_w", "§14a Grundlast-Reserve"),
-        ]
-    )
-
     async_add_entities(entities)
 
 
@@ -163,6 +149,7 @@ class EMSDeviceSensor(CoordinatorEntity[EMSCoreCoordinator], SensorEntity):
     als extra_state_attributes, damit nichts verloren geht."""
 
     _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: EMSCoreCoordinator, entry: ConfigEntry, device_id: str) -> None:
         super().__init__(coordinator)
@@ -228,6 +215,7 @@ class EMSBatteryTimeSensor(CoordinatorEntity[EMSCoreCoordinator], SensorEntity):
     """Voll/Leer-Schätzung für ein Akku-Gerät (nur category == battery)."""
 
     _attr_icon = "mdi:battery-clock"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: EMSCoreCoordinator, entry: ConfigEntry, device_id: str) -> None:
         super().__init__(coordinator)
@@ -258,57 +246,3 @@ class EMSBatteryTimeSensor(CoordinatorEntity[EMSCoreCoordinator], SensorEntity):
         if not data or not data.status:
             return None
         return estimate_battery_time(data.status.get("detail"))
-
-
-class EMSEnergyFlowSensor(CoordinatorEntity[EMSCoreCoordinator], SensorEntity):
-    """Ein Sensor pro Feld aus EnergyFlowStatus, unter dem EMS-Core-Hub-Gerät."""
-
-    _attr_state_class = SensorStateClass.MEASUREMENT
-
-    def __init__(
-        self,
-        coordinator: EMSCoreCoordinator,
-        entry: ConfigEntry,
-        field_key: str,
-        label: str,
-        device_class: SensorDeviceClass,
-        unit: str,
-    ) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
-        self._field_key = field_key
-        self._attr_name = label
-        self._attr_device_class = device_class
-        self._attr_native_unit_of_measurement = unit
-        self._attr_unique_id = f"{entry.entry_id}_energyflow_{field_key}"
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        return hub_device_info(self._entry)
-
-    @property
-    def native_value(self):
-        return self.coordinator.data.energyflow.get(self._field_key)
-
-
-class EMSLoadManagementSensor(CoordinatorEntity[EMSCoreCoordinator], SensorEntity):
-    """Ein Sensor pro Zahlen-Feld aus LoadManagementStatus (§14a)."""
-
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_native_unit_of_measurement = "W"
-    _attr_device_class = SensorDeviceClass.POWER
-
-    def __init__(self, coordinator: EMSCoreCoordinator, entry: ConfigEntry, field_key: str, label: str) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
-        self._field_key = field_key
-        self._attr_name = label
-        self._attr_unique_id = f"{entry.entry_id}_loadmgmt_{field_key}"
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        return hub_device_info(self._entry)
-
-    @property
-    def native_value(self):
-        return self.coordinator.data.loadmanagement.get(self._field_key)

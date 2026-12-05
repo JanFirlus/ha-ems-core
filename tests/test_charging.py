@@ -1,7 +1,8 @@
-"""Ladepunkte/Fahrzeuge aus /api/v1/vehicles/summary + Option für den alten Geräte-Umfang."""
+"""Ladepunkte/Fahrzeuge aus /api/v1/vehicles/summary + Option Rohwerte je Gerät."""
 from __future__ import annotations
 
 import copy
+from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -10,7 +11,8 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.ems_core.const import CONF_INCLUDE_DEVICES, DEFAULT_SCAN_INTERVAL, DOMAIN
+from custom_components.ems_core.const import CONF_DEVICE_VALUES, DEFAULT_SCAN_INTERVAL, DOMAIN
+from tests.state_fixture import STATE
 
 HOST = "http://ems.local:8090"
 
@@ -46,10 +48,13 @@ SUMMARY = {
 }
 
 
-def _mock_ems(aioclient_mock: AiohttpClientMocker, summary=SUMMARY, summary_status=200) -> None:
+def _mock_ems(aioclient_mock: AiohttpClientMocker, summary=SUMMARY, summary_status=200, state=None,
+              state_status=404) -> None:
     aioclient_mock.clear_requests()
     aioclient_mock.post(f"{HOST}/api/v1/auth/login", json={"access_token": "t"})
     aioclient_mock.get(f"{HOST}/api/v1/vehicles/summary", json=summary, status=summary_status)
+    aioclient_mock.get(f"{HOST}/api/v1/integration/state", json=state or {},
+                       status=200 if state is not None else state_status)
     aioclient_mock.get(f"{HOST}/api/v1/devices", json=[
         {"id": "wb1", "name": "Garage", "category": "wallbox", "vendor": "goe"},
         {"id": "pv", "name": "PV", "category": "pv", "vendor": "shelly"},
@@ -62,9 +67,9 @@ def _mock_ems(aioclient_mock: AiohttpClientMocker, summary=SUMMARY, summary_stat
     aioclient_mock.get(f"{HOST}/api/v1/loadmanagement/status", json={"active": False, "limit_w": 4200})
 
 
-async def _setup(hass: HomeAssistant, options: dict | None = None) -> MockConfigEntry:
+async def _setup(hass: HomeAssistant, options: dict | None = None, version: int = 2) -> MockConfigEntry:
     entry = MockConfigEntry(domain=DOMAIN, data={"host": HOST, "username": "ha", "password": "pw"},
-                            options=options or {}, unique_id=HOST)
+                            options=options or {}, unique_id=HOST, version=version)
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -77,13 +82,14 @@ def _by_uid(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, str]:
             for e in er.async_entries_for_config_entry(reg, entry.entry_id)}
 
 
-async def test_default_only_charge_points_and_vehicles(hass: HomeAssistant, aioclient_mock):
+async def test_charge_points_and_vehicles_with_old_ems(hass: HomeAssistant, aioclient_mock):
+    """EMS ohne /integration/state: Ladeauswertung läuft weiter wie bis 0.3."""
     _mock_ems(aioclient_mock)
     entry = await _setup(hass)
     assert entry.state is ConfigEntryState.LOADED
     uids = _by_uid(hass, entry)
 
-    # keine Geräte/Energiefluss/§14a-Entities
+    # keine Rohwerte je Gerät, ohne Momentaufnahme auch kein Energiefluss
     assert not any(u.startswith(("pv_", "wb1_", "energyflow_", "loadmgmt_")) for u in uids)
     assert not any("/api/v1/devices" in str(req[1]) for req in aioclient_mock.mock_calls)
 
@@ -128,39 +134,40 @@ async def test_new_vehicle_appears_without_reload(hass: HomeAssistant, aioclient
     summary["vehicles"].append({"id": "leih", "name": "Leihwagen", "energy_total_kwh": 0.0,
                                 "cost_total_eur": 0.0, "sessions": 0})
     _mock_ems(aioclient_mock, summary)
-    async_fire_time_changed(hass, dt_util.utcnow() + DEFAULT_SCAN_INTERVAL)
-    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + DEFAULT_SCAN_INTERVAL + timedelta(seconds=1))
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert "veh_leih_energy_total" in _by_uid(hass, entry)
 
 
-async def test_option_include_devices_restores_old_scope(hass: HomeAssistant, aioclient_mock):
-    _mock_ems(aioclient_mock)
-    entry = await _setup(hass, {CONF_INCLUDE_DEVICES: True})
+async def test_option_device_values_keeps_old_device_entities(hass: HomeAssistant, aioclient_mock):
+    _mock_ems(aioclient_mock, state=STATE)
+    entry = await _setup(hass, {CONF_DEVICE_VALUES: True})
     uids = _by_uid(hass, entry)
-    assert "pv_value" in uids and "energyflow_pv_production_w" in uids and "loadmgmt_active" in uids
-    assert "cp_wb1_energy_total" in uids
+    assert "pv_value" in uids and "pv_online" in uids and "cp_wb1_energy_total" in uids
+    reg = er.async_get(hass).async_get(uids["pv_value"])
+    assert reg.entity_category == er.EntityCategory.DIAGNOSTIC
 
 
 async def test_options_flow_toggles_and_reloads(hass: HomeAssistant, aioclient_mock):
-    _mock_ems(aioclient_mock)
+    _mock_ems(aioclient_mock, state=STATE)
     entry = await _setup(hass)
+    assert "pv_value" not in _by_uid(hass, entry)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == "form"
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_INCLUDE_DEVICES: True})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_DEVICE_VALUES: True})
     await hass.async_block_till_done()
-    assert entry.options[CONF_INCLUDE_DEVICES] is True
+    assert entry.options[CONF_DEVICE_VALUES] is True
     assert "pv_value" in _by_uid(hass, entry)
 
 
-async def test_old_ems_without_summary(hass: HomeAssistant, aioclient_mock):
+async def test_old_ems_without_summary_and_state(hass: HomeAssistant, aioclient_mock):
     _mock_ems(aioclient_mock, summary_status=404)
     entry = await _setup(hass)
     assert entry.state is ConfigEntryState.SETUP_RETRY  # klare Meldung statt leerer Integration
 
-    _mock_ems(aioclient_mock, summary_status=404)
-    entry2 = MockConfigEntry(domain=DOMAIN, data={"host": HOST + "/", "username": "ha", "password": "pw"},
-                             options={CONF_INCLUDE_DEVICES: True}, unique_id="other")
-    entry2.add_to_hass(hass)
-    await hass.config_entries.async_setup(entry2.entry_id)
-    await hass.async_block_till_done()
-    assert entry2.state is ConfigEntryState.LOADED  # alter Umfang läuft weiter
+
+async def test_state_without_summary_still_loads(hass: HomeAssistant, aioclient_mock):
+    _mock_ems(aioclient_mock, summary_status=404, state=STATE)
+    entry = await _setup(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    assert "energyflow_pv_production_w" in _by_uid(hass, entry)

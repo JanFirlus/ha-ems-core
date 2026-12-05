@@ -97,6 +97,7 @@ async def test_old_password_entry_with_2fa_triggers_reauth(hass: HomeAssistant, 
     aioclient_mock.post(f"{HOST}/api/v1/auth/app-login", json=TOKENS)
     aioclient_mock.post(f"{HOST}/api/v1/auth/refresh", json={**TOKENS, "refresh_token": None})
     aioclient_mock.get(f"{HOST}/api/v1/vehicles/summary", json={"charge_points": [], "vehicles": []})
+    aioclient_mock.get(f"{HOST}/api/v1/integration/state", status=404)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"otp": "123456"})
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
     await hass.async_block_till_done()

@@ -298,13 +298,15 @@ class EMSChargeBinarySensor(_EMSChargeEntity, BinarySensorEntity):
 
 
 class EMSPriceSensor(CoordinatorEntity[EMSCoreCoordinator], SensorEntity):
-    """Netzpreis, mit dem das EMS gerade Ladekosten rechnet (unter dem Hub)."""
+    """Aktueller Strompreis laut EMS (Octopus, Tibber, Tarif-Vorlage oder
+    Ersatzpreis) - derselbe, mit dem das EMS Ladekosten rechnet und plant."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "price"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_icon = "mdi:cash"
     _attr_suggested_display_precision = 4
+    _unrecorded_attributes = frozenset({"slots"})
 
     def __init__(self, coordinator: EMSCoreCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
@@ -318,13 +320,19 @@ class EMSPriceSensor(CoordinatorEntity[EMSCoreCoordinator], SensorEntity):
 
     @property
     def native_value(self) -> float | None:
-        ct = self.coordinator.data.price_ct_kwh
+        data = self.coordinator.data
+        ct = data.section("price", "current_ct_kwh") if data.state is not None else data.price_ct_kwh
         return None if ct is None else round(ct / 100, 5)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        from .hub import _price_attrs
+
+        data = self.coordinator.data
+        if data.state is not None:
+            return _price_attrs(data)
         # Wert einer PV-kWh beim Laden (entgangene Einspeisevergütung)
-        ct = self.coordinator.data.feedin_ct_kwh
+        ct = data.feedin_ct_kwh
         return {"feedin_per_kwh": None if ct is None else round(ct / 100, 5)}
 
 
@@ -353,7 +361,7 @@ def setup_charge_entities(coordinator: EMSCoreCoordinator, entry: ConfigEntry,
     """Ladeentitäten anlegen und neue Ladepunkte/Fahrzeuge zur Laufzeit nachziehen."""
     known: set[str] = set()
     initial = _build(coordinator, entry, binary, known)
-    if not binary and coordinator.data.summary_supported:
+    if not binary and (coordinator.data.summary_supported or coordinator.data.state is not None):
         initial.append(EMSPriceSensor(coordinator, entry))
     async_add_entities(initial)
 

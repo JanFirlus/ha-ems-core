@@ -41,9 +41,9 @@
     "step": {
       "init": {
         "title": "EMS Core options",
-        "description": "Default: Home Assistant only gets charge points and vehicles (energy, cost, detected vehicle, charging power).",
+        "description": "Energy flow, charging, heat pumps, price and §14a always come from the EMS. Advanced: additionally one raw-value sensor per EMS device (diagnostic, like up to 0.3).",
         "data": {
-          "include_devices": "Report all EMS devices (device status, energy flow, §14a)"
+          "device_values": "Raw value per EMS device (advanced)"
         }
       }
     }
@@ -88,6 +88,108 @@
       },
       "pv_energy_total": {
         "name": "PV energy total"
+      },
+      "charge_status": {
+        "name": "Status"
+      },
+      "next_departure": {
+        "name": "Next departure"
+      },
+      "pv_power": {
+        "name": "PV power"
+      },
+      "grid_import_power": {
+        "name": "Grid import"
+      },
+      "grid_export_power": {
+        "name": "Grid export"
+      },
+      "house_power": {
+        "name": "House consumption"
+      },
+      "consumer_power": {
+        "name": "Consumers"
+      },
+      "battery_power": {
+        "name": "Battery power"
+      },
+      "battery_soc": {
+        "name": "Battery state of charge"
+      },
+      "pv_energy": {
+        "name": "PV energy"
+      },
+      "grid_import_energy": {
+        "name": "Grid import energy"
+      },
+      "grid_export_energy": {
+        "name": "Grid export energy"
+      },
+      "battery_charge_energy": {
+        "name": "Battery charged energy"
+      },
+      "battery_discharge_energy": {
+        "name": "Battery discharged energy"
+      },
+      "consumption_energy": {
+        "name": "Consumption energy"
+      },
+      "loadpoint_energy": {
+        "name": "Charging energy"
+      },
+      "grid_import_meter": {
+        "name": "Grid import meter reading"
+      },
+      "grid_export_meter": {
+        "name": "Grid export meter reading"
+      },
+      "cheapest_start": {
+        "name": "Cheapest hour"
+      },
+      "limit_14a": {
+        "name": "§14a limit"
+      },
+      "available_14a": {
+        "name": "§14a available"
+      },
+      "reserve_14a": {
+        "name": "§14a baseline reserve"
+      },
+      "grid_free": {
+        "name": "Grid connection free"
+      },
+      "heat_power": {
+        "name": "Power"
+      },
+      "thermal_power": {
+        "name": "Thermal power"
+      },
+      "cop": {
+        "name": "COP"
+      },
+      "work_factor_today": {
+        "name": "Performance factor today"
+      },
+      "work_factor_7d": {
+        "name": "Performance factor 7 days"
+      },
+      "heat_energy_today": {
+        "name": "Energy today"
+      },
+      "heat_demand": {
+        "name": "Heat demand"
+      },
+      "heat_price_control": {
+        "name": "Price control"
+      },
+      "signal_14a": {
+        "name": "§14a signal",
+        "state": {
+          "inactive": "Not limited",
+          "limited": "Limited",
+          "failsafe": "Failsafe",
+          "unknown": "Unknown"
+        }
       }
     },
     "binary_sensor": {
@@ -96,6 +198,81 @@
       },
       "plugged": {
         "name": "Vehicle plugged in"
+      },
+      "active_14a": {
+        "name": "§14a active"
+      },
+      "stale": {
+        "name": "Readings stale"
+      }
+    },
+    "select": {
+      "charge_mode": {
+        "name": "Charge mode"
+      },
+      "plan_priority_scope": {
+        "name": "Priority by charge target: scope"
+      }
+    },
+    "number": {
+      "charge_priority": {
+        "name": "Priority"
+      },
+      "departure_target_soc": {
+        "name": "Target SoC next departure"
+      }
+    },
+    "switch": {
+      "plan_priority": {
+        "name": "Priority by charge target"
+      },
+      "emergency_charge": {
+        "name": "Emergency charge (grid)"
+      },
+      "price_control_rule": {
+        "name": "Price control"
+      }
+    },
+    "time": {
+      "cheap_ready_by": {
+        "name": "Cheap charging ready by"
+      }
+    }
+  },
+  "issues": {
+    "obsolete_entities": {
+      "title": "Old EMS device entities ({count})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Remove old EMS device entities",
+            "description": "Since 0.4 Home Assistant gets energy flow, charging, heat pumps, price and §14a directly from the EMS. The {count} old per-device entities (raw value, online, full/empty) are no longer provided. Submit removes them from Home Assistant. To keep them, cancel and enable \"Raw value per EMS device\" in the integration options instead. Entities: {entities}"
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "set_departure": {
+      "name": "Set departure",
+      "description": "Plans a one-time departure in the EMS. The EMS decides how to reach the target SoC by then (PV, cheap times, Octopus).",
+      "fields": {
+        "device_id": {
+          "name": "Vehicle",
+          "description": "Vehicle device of the EMS Core integration"
+        },
+        "departure": {
+          "name": "Departure",
+          "description": "Date and time of departure"
+        },
+        "target_soc": {
+          "name": "Target SoC",
+          "description": "State of charge at departure"
+        },
+        "label": {
+          "name": "Label",
+          "description": "Optional note, e.g. trip"
+        }
       }
     }
   }
