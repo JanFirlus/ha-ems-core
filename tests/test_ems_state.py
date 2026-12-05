@@ -111,6 +111,9 @@ async def test_setpoints_go_through_ems_api(hass: HomeAssistant, aioclient_mock)
 
     mode = hass.states.get(uids["cp_wb1_charge_mode"])
     assert mode.state == "Nur PV" and "Sofort" in mode.attributes["options"]
+    # ohne passenden Anbieter nicht wählbar, Anbieter nur als Zusatz
+    assert "Stromanbieter steuert" not in mode.attributes["options"]
+    assert "Günstig laden (Tibber)" in mode.attributes["options"] and mode.attributes["mode_id"] == "pv"
     await hass.services.async_call("select", "select_option",
                                    {"entity_id": uids["cp_wb1_charge_mode"], "option": "Sofort"}, blocking=True)
     await hass.services.async_call("number", "set_value",
