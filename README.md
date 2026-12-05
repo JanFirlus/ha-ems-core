@@ -81,8 +81,14 @@ erscheinen ohne Neuladen.
 - Strompreis (EUR/kWh) mit Quelle, Min/Max/Mittel der nächsten 24 h und dem
   Verlauf als Attribut `slots` (für Diagramme, nicht im Recorder), „Günstigste
   Stunde“ (Zeitpunkt)
-- §14a: aktiv, Signal (keine Begrenzung/begrenzt/Rückfallwert/unbekannt),
-  Limit, verfügbar, Grundlast-Reserve; „Hausanschluss frei“
+- §14a: aktiv, Signal (keine Begrenzung/begrenzt/Rückfallwert/unbekannt) mit
+  Attribut `source` (gewählte Signalquelle im EMS) und `test_active`, Limit,
+  verfügbar, Grundlast-Reserve; „Hausanschluss frei“
+- Schalter „§14a-Test (Simulation)“ (Admin, ems-stack ab Quellenwahl): startet
+  im EMS eine Test-Begrenzung (Mindestleistung, 30 min). Der Test kann eine
+  echte Begrenzung nur verschärfen, endet von selbst und steht im EMS als TEST.
+  Alternativ folgt der Test im EMS einer HA-Entity (z. B. `input_boolean`),
+  einstellbar unter Einstellungen → §14a / Steuerbox.
 - „Messwerte veraltet“ (Diagnose, Attribut `sources`)
 - Vorgaben (Admin): Schalter „Vorrang nach Ladeziel“, Auswahl Umfang
 

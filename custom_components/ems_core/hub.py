@@ -141,7 +141,10 @@ OTHER_SENSORS: tuple[EMSHubSensorDescription, ...] = (
         icon="mdi:transmission-tower",
         value_fn=lambda d: d.section("grid_14a", "signal_state"),
         attrs_fn=lambda d: {"budget_w": d.section("grid_14a", "budget_w"),
-                            "below_minimum": d.section("grid_14a", "below_minimum")}),
+                            "below_minimum": d.section("grid_14a", "below_minimum"),
+                            "source": d.section("grid_14a", "source_label"),
+                            "source_type": d.section("grid_14a", "source_type"),
+                            "test_active": d.section("grid_14a", "test_active")}),
     EMSHubSensorDescription(
         key="grid_free", translation_key="grid_free", uid=f"{UID_HUB}_grid_free_w",
         device_class=SensorDeviceClass.POWER, state_class=SensorStateClass.MEASUREMENT,
@@ -254,7 +257,9 @@ class EMSHubBinaryDescription(BinarySensorEntityDescription):
 HUB_BINARY: tuple[EMSHubBinaryDescription, ...] = (
     EMSHubBinaryDescription(key="active_14a", translation_key="active_14a", uid=f"{UID_LOADMGMT}_active",
                             icon="mdi:transmission-tower-export",
-                            value_fn=lambda d: d.section("grid_14a", "active")),
+                            value_fn=lambda d: d.section("grid_14a", "active"),
+                            attrs_fn=lambda d: {"test": bool(d.section("grid_14a", "test_active")),
+                                                "source": d.section("grid_14a", "source_label")}),
     EMSHubBinaryDescription(key="stale", translation_key="stale", uid=f"{UID_HUB}_stale",
                             device_class=BinarySensorDeviceClass.PROBLEM,
                             entity_category=EntityCategory.DIAGNOSTIC,
@@ -319,6 +324,40 @@ class EMSPlanPriorityScopeSelect(EMSHubEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         scope = next(k for k, v in SCOPE_OPTIONS.items() if v == option)
         await send_to_ems(self.coordinator, self.coordinator.client.set_plan_priority(scope=scope))
+
+
+# --- §14a-Test (Simulation im EMS) ---------------------------------------------
+
+TEST_14A_MINUTES = 30
+
+
+class EMS14aTestSwitch(EMSHubEntity, SwitchEntity):
+    """Startet im EMS eine Test-Begrenzung (Mindestleistung, 30 min). Das EMS
+    entscheidet: der Test kann eine echte Begrenzung nur verschärfen, endet von
+    selbst und steht überall als TEST. Kein Netzbetreiber-Signal."""
+
+    _attr_translation_key = "test_14a"
+    _attr_icon = "mdi:flask-outline"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: EMSCoreCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, f"{UID_LOADMGMT}_test")
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.coordinator.data.section("grid_14a", "test") is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        test = self.coordinator.data.section("grid_14a", "test") or {}
+        return {"limit_w": test.get("limit_w"), "until": test.get("until"), "started_by": test.get("by"),
+                "minutes": TEST_14A_MINUTES}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await send_to_ems(self.coordinator, self.coordinator.client.start_14a_test(TEST_14A_MINUTES))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await send_to_ems(self.coordinator, self.coordinator.client.stop_14a_test())
 
 
 # --- Aufbau ---------------------------------------------------------------------
@@ -390,11 +429,18 @@ def setup_hub_controls(coordinator: EMSCoreCoordinator, entry: ConfigEntry,
     """Vorgaben nur, wenn der Zugang sie im EMS setzen darf (Admin)."""
     def build(known: set[str]) -> list[Entity]:
         data = coordinator.data
-        if known or not data.can_control or data.section("charging", "plan_priority") is None:
+        if not data.can_control:
             return []
-        known.add("plan_priority")
-        if platform == "switch":
-            return [EMSPlanPrioritySwitch(coordinator, entry)]
-        return [EMSPlanPriorityScopeSelect(coordinator, entry)]
+        new: list[Entity] = []
+        if "plan_priority" not in known and data.section("charging", "plan_priority") is not None:
+            known.add("plan_priority")
+            new.append(EMSPlanPrioritySwitch(coordinator, entry) if platform == "switch"
+                       else EMSPlanPriorityScopeSelect(coordinator, entry))
+        # §14a-Test nur mit EMS, das die Quellenwahl kennt (grid_14a.test_active vorhanden)
+        if (platform == "switch" and "test_14a" not in known
+                and "test_active" in (data.section("grid_14a") or {})):
+            known.add("test_14a")
+            new.append(EMS14aTestSwitch(coordinator, entry))
+        return new
 
     _dynamic(coordinator, entry, async_add_entities, build)

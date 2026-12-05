@@ -214,6 +214,16 @@ class EMSApiClient:
     async def update_departure(self, departure_id: str, payload: dict[str, Any]) -> None:
         await self._request("PUT", f"/api/v1/departures/{departure_id}", payload)
 
+    async def start_14a_test(self, minutes: int = 30, limit_w: float | None = None) -> None:
+        """§14a-Test-Begrenzung im EMS (nur verschärfend, läuft ab; ems-stack ab /api/v1/grid14a)."""
+        payload: dict[str, Any] = {"mode": "manual", "minutes": minutes}
+        if limit_w:
+            payload["limit_w"] = limit_w
+        await self._request("POST", "/api/v1/grid14a/test", payload)
+
+    async def stop_14a_test(self) -> None:
+        await self._request("DELETE", "/api/v1/grid14a/test")
+
     async def get_charging_summary(self) -> dict:
         """Energie/Kosten je Ladepunkt und Fahrzeug (EMS ab ems-stack mit /vehicles/summary)."""
         return await self._get("/api/v1/vehicles/summary")

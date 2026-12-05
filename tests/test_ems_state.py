@@ -249,3 +249,27 @@ def test_translations_cover_all_keys():
             assert set(keys) <= set(tr["entity"][platform]), (lang, platform)
         assert "set_departure" in tr["services"] and "obsolete_entities" in tr["issues"]
     _ = copy  # noqa: F841
+
+
+async def test_14a_test_switch_goes_through_ems(hass: HomeAssistant, aioclient_mock):
+    grid = {"active": False, "signal_state": "inactive", "limit_w": None, "available_w": None, "budget_w": None,
+            "baseline_reserve_w": 600.0, "below_minimum": False, "source_type": "shelly",
+            "source_label": "Kontakt am Shelly-Eingang", "test_active": False, "test": None}
+    _mock_ems(aioclient_mock, state=state(grid_14a=grid))
+    aioclient_mock.post(f"{HOST}/api/v1/grid14a/test", json={})
+    aioclient_mock.delete(f"{HOST}/api/v1/grid14a/test", json={})
+    entry = await _setup(hass)
+    uids = _by_uid(hass, entry)
+    sw = hass.states.get(uids["loadmgmt_test"])
+    assert sw.state == "off"
+    assert hass.states.get(uids["loadmgmt_signal_state"]).attributes["source"] == "Kontakt am Shelly-Eingang"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": uids["loadmgmt_test"]}, blocking=True)
+    assert _calls(aioclient_mock, "POST", "/grid14a/test")[0][2] == {"mode": "manual", "minutes": 30}
+    await hass.services.async_call("switch", "turn_off", {"entity_id": uids["loadmgmt_test"]}, blocking=True)
+    assert _calls(aioclient_mock, "DELETE", "/grid14a/test")
+
+
+async def test_no_14a_test_switch_on_old_ems(hass: HomeAssistant, aioclient_mock):
+    _mock_ems(aioclient_mock, state=STATE)
+    entry = await _setup(hass)
+    assert "loadmgmt_test" not in _by_uid(hass, entry)
