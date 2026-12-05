@@ -41,9 +41,9 @@
     "step": {
       "init": {
         "title": "EMS Core Optionen",
-        "description": "Standard: Home Assistant bekommt nur Ladepunkte und Fahrzeuge (Energie, Kosten, erkanntes Fahrzeug, Ladeleistung).",
+        "description": "Energiefluss, Laden, Wärmepumpen, Preis und §14a kommen immer aus dem EMS. Erweitert: zusätzlich je EMS-Gerät ein Rohwert-Sensor (Diagnose, wie bis 0.3).",
         "data": {
-          "include_devices": "Alle EMS-Geräte melden (Gerätestatus, Energiefluss, §14a)"
+          "device_values": "Rohwerte je EMS-Gerät (erweitert)"
         }
       }
     }
@@ -88,6 +88,108 @@
       },
       "pv_energy_total": {
         "name": "Energie PV gesamt"
+      },
+      "charge_status": {
+        "name": "Status"
+      },
+      "next_departure": {
+        "name": "Nächste Abfahrt"
+      },
+      "pv_power": {
+        "name": "PV-Erzeugung"
+      },
+      "grid_import_power": {
+        "name": "Netzbezug"
+      },
+      "grid_export_power": {
+        "name": "Netzeinspeisung"
+      },
+      "house_power": {
+        "name": "Hausverbrauch"
+      },
+      "consumer_power": {
+        "name": "Verbraucher"
+      },
+      "battery_power": {
+        "name": "Akku-Leistung"
+      },
+      "battery_soc": {
+        "name": "Akku-Ladestand"
+      },
+      "pv_energy": {
+        "name": "PV-Energie"
+      },
+      "grid_import_energy": {
+        "name": "Netzbezug Energie"
+      },
+      "grid_export_energy": {
+        "name": "Einspeisung Energie"
+      },
+      "battery_charge_energy": {
+        "name": "Akku geladen"
+      },
+      "battery_discharge_energy": {
+        "name": "Akku entladen"
+      },
+      "consumption_energy": {
+        "name": "Verbrauch Energie"
+      },
+      "loadpoint_energy": {
+        "name": "Laden Energie"
+      },
+      "grid_import_meter": {
+        "name": "Netzbezug Zählerstand"
+      },
+      "grid_export_meter": {
+        "name": "Einspeisung Zählerstand"
+      },
+      "cheapest_start": {
+        "name": "Günstigste Stunde"
+      },
+      "limit_14a": {
+        "name": "§14a-Limit"
+      },
+      "available_14a": {
+        "name": "§14a verfügbar"
+      },
+      "reserve_14a": {
+        "name": "§14a Grundlast-Reserve"
+      },
+      "grid_free": {
+        "name": "Hausanschluss frei"
+      },
+      "heat_power": {
+        "name": "Leistung"
+      },
+      "thermal_power": {
+        "name": "Wärmeleistung"
+      },
+      "cop": {
+        "name": "Leistungszahl (COP)"
+      },
+      "work_factor_today": {
+        "name": "Arbeitszahl heute"
+      },
+      "work_factor_7d": {
+        "name": "Arbeitszahl 7 Tage"
+      },
+      "heat_energy_today": {
+        "name": "Energie heute"
+      },
+      "heat_demand": {
+        "name": "Heizbedarf"
+      },
+      "heat_price_control": {
+        "name": "Preissteuerung"
+      },
+      "signal_14a": {
+        "name": "§14a-Signal",
+        "state": {
+          "inactive": "Keine Begrenzung",
+          "limited": "Begrenzt",
+          "failsafe": "Rückfallwert",
+          "unknown": "Unbekannt"
+        }
       }
     },
     "binary_sensor": {
@@ -96,6 +198,81 @@
       },
       "plugged": {
         "name": "Fahrzeug angesteckt"
+      },
+      "active_14a": {
+        "name": "§14a aktiv"
+      },
+      "stale": {
+        "name": "Messwerte veraltet"
+      }
+    },
+    "select": {
+      "charge_mode": {
+        "name": "Lademodus"
+      },
+      "plan_priority_scope": {
+        "name": "Vorrang nach Ladeziel: Umfang"
+      }
+    },
+    "number": {
+      "charge_priority": {
+        "name": "Priorität"
+      },
+      "departure_target_soc": {
+        "name": "Ziel-SoC nächste Abfahrt"
+      }
+    },
+    "switch": {
+      "plan_priority": {
+        "name": "Vorrang nach Ladeziel"
+      },
+      "emergency_charge": {
+        "name": "Notladung aus dem Netz"
+      },
+      "price_control_rule": {
+        "name": "Preissteuerung"
+      }
+    },
+    "time": {
+      "cheap_ready_by": {
+        "name": "Günstig laden fertig bis"
+      }
+    }
+  },
+  "issues": {
+    "obsolete_entities": {
+      "title": "Alte EMS-Geräte-Entities ({count})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Alte EMS-Geräte-Entities entfernen",
+            "description": "Seit 0.4 bekommt Home Assistant Energiefluss, Laden, Wärmepumpen, Preis und §14a direkt aus dem EMS. Die {count} alten Entities je Gerät (Rohwert, Online, Voll/Leer) werden nicht mehr bereitgestellt. Absenden entfernt sie aus Home Assistant. Wer sie behalten will, bricht ab und schaltet in den Optionen der Integration „Rohwerte je EMS-Gerät“ ein. Entities: {entities}"
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "set_departure": {
+      "name": "Abfahrt planen",
+      "description": "Legt im EMS eine einmalige Abfahrt an. Wie der Ziel-SoC bis dahin erreicht wird (PV, günstige Zeiten, Octopus), entscheidet das EMS.",
+      "fields": {
+        "device_id": {
+          "name": "Fahrzeug",
+          "description": "Fahrzeug-Gerät der EMS-Core-Integration"
+        },
+        "departure": {
+          "name": "Abfahrt",
+          "description": "Datum und Uhrzeit der Abfahrt"
+        },
+        "target_soc": {
+          "name": "Ziel-SoC",
+          "description": "Ladestand bei Abfahrt"
+        },
+        "label": {
+          "name": "Bezeichnung",
+          "description": "Optional, z. B. Ausflug"
+        }
       }
     }
   }

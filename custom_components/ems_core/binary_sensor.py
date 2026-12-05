@@ -1,9 +1,10 @@
 """Binary-Sensor-Plattform für EMS-Core: Ladepunkte/Fahrzeuge (lädt, angesteckt),
-optional Online-Status je Gerät + §14a aktiv (alter Umfang)."""
+§14a aktiv und "Messwerte veraltet" am Hub; optional Online je EMS-Gerät."""
 from __future__ import annotations
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -12,7 +13,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .charging import setup_charge_entities
 from .const import DOMAIN
 from .coordinator import EMSCoreCoordinator, EMSDeviceData
-from .sensor import device_info_for, hub_device_info
+from .hub import setup_hub_binary
+from .sensor import device_info_for
 
 
 async def async_setup_entry(
@@ -21,19 +23,17 @@ async def async_setup_entry(
     coordinator: EMSCoreCoordinator = hass.data[DOMAIN][entry.entry_id]
 
     setup_charge_entities(coordinator, entry, async_add_entities, binary=True)
-    if not coordinator.include_devices:
-        return  # Standard: nur Ladepunkte und Fahrzeuge
-
-    # --- alter Umfang (Option "Alle EMS-Geräte melden") ---
-    entities: list[BinarySensorEntity] = [EMSLoadManagementActiveSensor(coordinator, entry)]
-    for device_id in coordinator.data.devices:
-        entities.append(EMSDeviceOnlineSensor(coordinator, entry, device_id))
-
-    async_add_entities(entities)
+    setup_hub_binary(coordinator, entry, async_add_entities)
+    if coordinator.device_values:
+        async_add_entities(EMSDeviceOnlineSensor(coordinator, entry, device_id)
+                           for device_id in coordinator.data.devices)
 
 
 class EMSDeviceOnlineSensor(CoordinatorEntity[EMSCoreCoordinator], BinarySensorEntity):
+    """Erweitert: Online je EMS-Gerät (alter Geräte-Umfang, gleiche IDs)."""
+
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: EMSCoreCoordinator, entry: ConfigEntry, device_id: str) -> None:
         super().__init__(coordinator)
@@ -62,20 +62,3 @@ class EMSDeviceOnlineSensor(CoordinatorEntity[EMSCoreCoordinator], BinarySensorE
     def is_on(self) -> bool | None:
         data = self._device_data
         return data.status.get("online") if data and data.status else None
-
-
-class EMSLoadManagementActiveSensor(CoordinatorEntity[EMSCoreCoordinator], BinarySensorEntity):
-    _attr_name = "§14a aktiv"
-
-    def __init__(self, coordinator: EMSCoreCoordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_loadmgmt_active"
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        return hub_device_info(self._entry)
-
-    @property
-    def is_on(self) -> bool | None:
-        return self.coordinator.data.loadmanagement.get("active")

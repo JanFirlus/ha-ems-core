@@ -38,6 +38,15 @@ class EMSNotFoundError(EMSApiError):
     """Endpoint gibt es in dieser EMS-Version (noch) nicht."""
 
 
+class EMSRejected(EMSApiError):
+    """Das EMS lehnt eine Vorgabe ab (403 fehlende Rechte, 404, 409, 422 ungültig).
+    Die Meldung ist der Grund aus dem EMS (detail), auf Deutsch."""
+
+    def __init__(self, message: str, status: int) -> None:
+        super().__init__(message)
+        self.status = status
+
+
 DEVICE_NAME = "Home Assistant"
 
 
@@ -133,30 +142,40 @@ class EMSApiClient:
         self._token = data["access_token"]
 
     async def _get(self, path: str) -> Any:
+        return await self._request("GET", path)
+
+    async def _request(self, method: str, path: str, payload: Any = None) -> Any:
         if self._token is None:
             await self.login()
 
+        kwargs: dict[str, Any] = {"timeout": TIMEOUT}
+        if payload is not None:
+            kwargs["json"] = payload
+        url = f"{self._base_url}{path}"
         try:
-            async with self._session.get(
-                f"{self._base_url}{path}", headers=self._auth_headers(), timeout=TIMEOUT
-            ) as resp:
+            async with self._session.request(method, url, headers=self._auth_headers(), **kwargs) as resp:
                 if resp.status == 401:
                     await self.login()
-                    async with self._session.get(
-                        f"{self._base_url}{path}", headers=self._auth_headers(), timeout=TIMEOUT
+                    async with self._session.request(
+                        method, url, headers=self._auth_headers(), **kwargs
                     ) as retry_resp:
-                        return await self._json(retry_resp, path)
-                return await self._json(resp, path)
+                        return await self._json(retry_resp, path, method)
+                return await self._json(resp, path, method)
         except asyncio.TimeoutError as exc:
             raise EMSApiError(f"{path}: keine Antwort innerhalb von 15 s") from exc
         except aiohttp.ClientError as exc:
             raise EMSApiError(f"EMS-Core nicht erreichbar: {_describe(exc)}") from exc
 
     @staticmethod
-    async def _json(resp: aiohttp.ClientResponse, path: str) -> Any:
-        if resp.status == 404:
+    async def _json(resp: aiohttp.ClientResponse, path: str, method: str = "GET") -> Any:
+        if method == "GET" and resp.status == 404:
             raise EMSNotFoundError(f"{path} gibt es in dieser EMS-Version nicht")
+        if method != "GET" and resp.status in (403, 404, 405, 409, 422):
+            body = await _safe_json(resp)
+            raise EMSRejected(_detail(body) or f"EMS lehnt ab (HTTP {resp.status})", resp.status)
         resp.raise_for_status()
+        if resp.status == 204:
+            return None
         return await resp.json()
 
     def _auth_headers(self) -> dict[str, str]:
@@ -174,6 +193,27 @@ class EMSApiClient:
     async def get_loadmanagement(self) -> dict:
         return await self._get("/api/v1/loadmanagement/status")
 
+    async def get_state(self) -> dict:
+        """Momentaufnahme für HA (ems-stack ab /api/v1/integration/state)."""
+        return await self._get("/api/v1/integration/state")
+
+    # --- Vorgaben: nur über EMS-Endpunkte, das EMS entscheidet und prüft Rechte ---
+
+    async def patch_charge_point(self, wallbox_id: str, **fields: Any) -> None:
+        await self._request("PATCH", f"/api/v1/charging/points/{wallbox_id}", fields)
+
+    async def set_plan_priority(self, **fields: Any) -> None:
+        await self._request("PUT", "/api/v1/charging/plan-priority", fields)
+
+    async def set_price_rule_enabled(self, device_id: str, enabled: bool) -> None:
+        await self._request("PATCH", f"/api/v1/price-control/rules/{device_id}", {"enabled": enabled})
+
+    async def create_departure(self, payload: dict[str, Any]) -> None:
+        await self._request("POST", "/api/v1/departures", payload)
+
+    async def update_departure(self, departure_id: str, payload: dict[str, Any]) -> None:
+        await self._request("PUT", f"/api/v1/departures/{departure_id}", payload)
+
     async def get_charging_summary(self) -> dict:
         """Energie/Kosten je Ladepunkt und Fahrzeug (EMS ab ems-stack mit /vehicles/summary)."""
         return await self._get("/api/v1/vehicles/summary")
@@ -185,6 +225,19 @@ async def _safe_json(resp: aiohttp.ClientResponse) -> dict[str, Any]:
     except (ValueError, aiohttp.ClientError):
         return {}
     return body if isinstance(body, dict) else {}
+
+
+def _detail(body: dict[str, Any]) -> str | None:
+    """FastAPI: detail ist Text oder (Validierung) eine Liste von Fehlern."""
+    detail = body.get("detail")
+    if isinstance(detail, str):
+        return detail
+    if isinstance(detail, list) and detail:
+        first = detail[0]
+        if isinstance(first, dict):
+            loc = ".".join(str(x) for x in first.get("loc", [])[1:])
+            return f"{loc}: {first.get('msg')}" if loc else str(first.get("msg"))
+    return None
 
 
 def _describe(exc: aiohttp.ClientError) -> str:

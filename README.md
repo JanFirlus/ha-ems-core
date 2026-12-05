@@ -1,14 +1,22 @@
 # EMS Core – Home Assistant Integration
 
 Custom Component für Home Assistant, die sich mit einer [EMS-Core](https://github.com/JanFirlus/ems-stack)-Instanz
-verbindet und ihre Ladepunkte und Fahrzeuge als native HA-Entities
-bereitstellt: geladene Energie und Kosten je Ladepunkt und Fahrzeug,
-erkanntes Fahrzeug, Ladeleistung. Gerätestatus, Energiefluss und §14a gibt
-es optional (siehe unten).
+verbindet und zeigt, was das EMS tut und warum.
 
-**Reines Monitoring.** Es wird nichts von HA aus am EMS gesteuert
-(kein Setzen von Wallbox-Strom, Akku-Notladung, Wärmepumpen-Kontakten o.ä.) –
-das ist bewusst nicht Teil dieser Version.
+**Das EMS steuert, Home Assistant schaut zu und gibt höchstens Vorgaben.**
+Wallboxen, Speicher, Wärmepumpen und Zähler hängen nur am EMS. Binde
+dieselben Geräte nicht zusätzlich direkt in Home Assistant ein, sonst
+schreiben zwei Systeme auf dieselbe Wallbox und Lastmanagement und §14a
+lassen sich nicht mehr garantieren.
+
+- **Lesen:** Energiefluss mit Zählerständen fürs Energie-Dashboard, Ladepunkte
+  und Fahrzeuge mit Energie, Kosten und Begründung, Wärmepumpen, Strompreis, §14a.
+- **Vorgaben:** Lademodus, Priorität, „Günstig laden: fertig bis“, Vorrang nach
+  Ladeziel, Abfahrt mit Ziel-SoC, Regeln unter „Günstige Zeiten“ an/aus (z. B.
+  Notladung). Jede Vorgabe geht an die EMS-API und wird dort mit denselben
+  Rechten geprüft wie im Dashboard. Wie dann geladen oder geschaltet wird,
+  entscheidet das EMS. Home Assistant schreibt nie direkt auf ein Gerät.
+- Das EMS funktioniert ohne Home Assistant genauso.
 
 ## Installation
 
@@ -29,8 +37,10 @@ Einstellungen → Geräte & Dienste → Integration hinzufügen → "EMS Core" s
 
 Benötigt:
 - **EMS-Core-URL**, z.B. `http://192.168.10.7:8090` (ohne `/docs`, nur die Basis-URL)
-- **Benutzername** + **Passwort** eines EMS-Users (Admin-Rechte sind nicht nötig,
-  ein normaler `role: user`-Account reicht für alle Lesezugriffe)
+- **Benutzername** + **Passwort** eines EMS-Users. Ein normaler Nutzer
+  (`role: user`) reicht zum Lesen und für Abfahrten. Für die übrigen Vorgaben
+  (Lademodus, Priorität, ...) braucht es einen **Admin**-Zugang; mit einem
+  Nutzer-Zugang legt die Integration diese Bedienelemente gar nicht an
 - bei aktiver **2FA** einmalig den Code aus der Authenticator-App (oder einen
   Wiederherstellungscode)
 
@@ -54,60 +64,87 @@ unter Geräte & Dienste an. Ältere Versionen ignorieren den Ordner.
 
 ## Entities
 
-**Standard (ab 0.2): nur Ladepunkte und Fahrzeuge** – welches Fahrzeug wie
-viel geladen hat und was es gekostet hat. Datenquelle ist
-`/api/v1/vehicles/summary` im EMS (braucht ein aktuelles ems-stack).
+Datenquelle ist `/api/v1/integration/state` (eine Momentaufnahme, alle 30 s)
+plus `/api/v1/vehicles/summary`. Fehlende Messwerte sind „unbekannt“ bzw.
+„nicht verfügbar“, nie 0. Ein Fluss, den es im EMS nicht gibt (z. B. kein
+Akku), bekommt keinen Sensor. Neue Ladepunkte, Fahrzeuge und Wärmepumpen
+erscheinen ohne Neuladen.
 
-- Je **Ladepunkt** ein HA-Gerät (gleiche Geräte-ID wie früher die Wallbox):
-  Ladeleistung, erkanntes Fahrzeug, Energie/Kosten gesamt, Energie davon
-  aus Netz bzw. PV gesamt, Energie/Kosten
-  aktueller Ladevorgang, Energie/Kosten letzter Ladevorgang (Beginn, Ende,
-  Fahrzeug als Attribute), `binary_sensor` Lädt und Fahrzeug angesteckt
-- Je **Fahrzeug** ein HA-Gerät: Ladeleistung, Ladepunkt, an dem es gerade
-  lädt, Ladestand (nur wenn das EMS einen SoC hat, z. B. über Octopus),
-  Energie/Kosten gesamt, Netz-/PV-Energie gesamt, aktueller und letzter
-  Ladevorgang, `binary_sensor` Lädt
-- Unter dem "EMS Core"-Hub: Strompreis, mit dem das EMS gerade rechnet (EUR/kWh,
-  Attribut `feedin_per_kwh` = Wert einer PV-kWh)
+**„EMS Core“ (Hub)**
+- Leistung: PV-Erzeugung, Netzbezug, Netzeinspeisung, Hausverbrauch,
+  Verbraucher, Akku-Leistung (+ Laden/− Entladen), Akku-Ladestand
+- Zählerstände (kWh, `total_increasing`) fürs **Energie-Dashboard**: PV-Energie,
+  Netzbezug, Einspeisung, Akku geladen/entladen, Verbrauch, Laden. Das EMS
+  rechnet sie aus seiner eigenen Aufzeichnung (Attribut `since` = Beginn).
+  Ist im EMS ein echter Netzzähler mit Zählerstand eingerichtet, gibt es
+  zusätzlich „Netzbezug/Einspeisung Zählerstand“, die dann vorzuziehen sind.
+- Strompreis (EUR/kWh) mit Quelle, Min/Max/Mittel der nächsten 24 h und dem
+  Verlauf als Attribut `slots` (für Diagramme, nicht im Recorder), „Günstigste
+  Stunde“ (Zeitpunkt)
+- §14a: aktiv, Signal (keine Begrenzung/begrenzt/Rückfallwert/unbekannt),
+  Limit, verfügbar, Grundlast-Reserve; „Hausanschluss frei“
+- „Messwerte veraltet“ (Diagnose, Attribut `sources`)
+- Vorgaben (Admin): Schalter „Vorrang nach Ladeziel“, Auswahl Umfang
 
-"Energie gesamt" ist `total_increasing` (kWh) und passt direkt ins
-Energie-Dashboard (z. B. als eigener Verbraucher je Fahrzeug), "Kosten
-gesamt" ist `monetary`/`total` in EUR. Die Kosten rechnet das EMS: der
-Netzanteil zum Netzpreis zur Ladezeit (Octopus-Tarif, sonst Fallback-Preis),
-der PV-Anteil kostenlos abzüglich der entgangenen Einspeisevergütung
-(Einstellung im EMS); ältere Ladevorgänge sind aus der Energie-Historie geschätzt
-(Attribut `cost_estimated`). Wird ein Ladevorgang im EMS nachträglich einem
-anderen Fahrzeug zugeordnet, verschieben sich die Fahrzeug-Summen
-entsprechend.
+**Je Ladepunkt** (gleiches Gerät wie bisher)
+- **Status** als Klartext aus dem EMS, z. B. „Lädt · Nur PV: Überschuss
+  erreicht die Schwelle · Durch Hausanschluss-Limit begrenzt“. Attribute:
+  Zustand, Grund, Begrenzung, geplante Herkunft (PV/Akku/Netz), Abfahrtsplan
+- Ladeleistung, erkanntes Fahrzeug, Energie/Kosten gesamt, davon Netz/PV,
+  aktueller und letzter Ladevorgang, `binary_sensor` Lädt und angesteckt
+- Vorgaben (Admin): Lademodus (Auswahl), Priorität (kleiner = wichtiger, gilt
+  auch für §14a), „Günstig laden fertig bis“ (Uhrzeit)
 
-Neue Ladepunkte und Fahrzeuge im EMS erscheinen ohne Neuladen.
+**Je Fahrzeug**
+- Ladeleistung, Ladepunkt, Ladestand (wenn bekannt), Energie/Kosten, Netz/PV,
+  aktueller und letzter Ladevorgang, `binary_sensor` Lädt
+- Nächste Abfahrt (Zeitpunkt, Ziel-SoC als Attribut) und „Ziel-SoC nächste
+  Abfahrt“ zum Ändern, wenn im EMS die Funktion Abfahrtszeiten an ist
+- Aktion `ems_core.set_departure`: einmalige Abfahrt mit Ziel-SoC anlegen
 
-### Option "Alle EMS-Geräte melden"
+**Je Wärmepumpe / Heizstab** (gleiches Gerät wie bisher)
+- Leistung, Wärmeleistung, Leistungszahl, Arbeitszahl heute/7 Tage, Energie
+  heute, Heizbedarf, Preissteuerung (z. B. „läuft verstärkt (SG-Ready 3)“ mit
+  Begründung). Nur, was die Anlage wirklich liefert.
+- Vorgabe (Admin): Schalter „Preissteuerung“, beim Speicher „Notladung aus dem Netz“
 
-Einstellungen → Geräte & Dienste → EMS Core → Konfigurieren. Eingeschaltet
-kommt zusätzlich der alte Umfang dazu:
+„Energie gesamt“ je Ladepunkt/Fahrzeug passt ebenfalls ins Energie-Dashboard
+(z. B. als eigener Verbraucher). Die Kosten rechnet das EMS: Netzanteil zum
+Netzpreis zur Ladezeit, PV-Anteil zur entgangenen Einspeisevergütung.
 
-- Pro EMS-Gerät ein eigenes HA-Gerät mit:
-  - Hauptwert-Sensor (Leistung/SOC/Text, je nachdem was der Adapter liefert;
-    alle übrigen Rohwerte als Attribute)
-  - Online/Offline (`binary_sensor`)
-  - bei Akkus zusätzlich eine Voll/Leer-Schätzung
-- Unter einem "EMS Core"-Sammel-Gerät: PV-Erzeugung, Netzbezug, Netzeinspeisung,
-  Hausverbrauch, Verbraucher, Akku-Leistung, Akku-SOC, §14a-Limit/Verfügbar/
-  Grundlast-Reserve, §14a aktiv (`binary_sensor`)
+### Option „Rohwerte je EMS-Gerät“ (erweitert)
 
-Beim Update von 0.1 ist die Option aus: die alten Entities werden nicht mehr
-angelegt, aber nicht gelöscht. HA zeigt sie als "nicht mehr bereitgestellt";
-entfernen geht dort von Hand, Option wieder an bringt sie mit denselben IDs
-zurück.
+Einstellungen → Geräte & Dienste → EMS Core → Konfigurieren. Legt zusätzlich je
+EMS-Gerät einen Diagnose-Sensor mit dem Rohwert (alle Felder als Attribute),
+Online und bei Akkus eine Voll/Leer-Schätzung an, wie bis 0.3 mit „Alle
+EMS-Geräte melden“.
+
+### Update von 0.3
+
+- Energiefluss und §14a behalten ihre Entity-IDs und den Verlauf, auch wenn die
+  alte Option aus war (sie kommen jetzt immer).
+- War „Alle EMS-Geräte melden“ an, ist danach „Rohwerte je EMS-Gerät“ an:
+  nichts verschwindet.
+- War sie aus und gibt es noch alte Entities je Gerät, meldet Home Assistant
+  unter **Einstellungen → Reparaturen** „Alte EMS-Geräte-Entities“. Erst
+  „Absenden“ dort entfernt sie. Gelöscht wird nichts von selbst.
+- Für Status, Energiefluss, Wärmepumpen und Vorgaben braucht es ein EMS mit
+  `/api/v1/integration/state`. Mit älterem EMS laufen Ladepunkte/Fahrzeuge
+  wie bisher weiter, im Log steht ein Hinweis.
 
 Poll-Intervall: 30s (fest).
 
 ## Bekannte Einschränkungen
 
-- Mit "Alle EMS-Geräte melden": neue Geräte, die im EMS **nach** dem
-  Einrichten angelegt werden, tauchen erst nach einem Neuladen der
-  Integration auf (Ladepunkte/Fahrzeuge dagegen sofort).
+- Mit „Rohwerte je EMS-Gerät“: neue Geräte, die im EMS **nach** dem
+  Einrichten angelegt werden, tauchen erst nach einem Neuladen auf.
+- Bekommt der HA-Zugang im EMS nachträglich Admin-Rechte, erscheinen die
+  Vorgaben beim nächsten Abruf. Werden sie entzogen, bleiben die Bedienelemente
+  stehen, das EMS lehnt Änderungen aber ab (Fehlermeldung mit Grund).
+- Die Zählerstände beginnen mit der Aufzeichnung des EMS. Ein Nachtragen aus
+  der Historie im EMS (Backfill) erscheint in HA als Sprung in der aktuellen
+  Stunde; Korrekturen nach unten hält der Sensor zurück, bis der Stand wieder
+  steigt.
 - Das EMS-Access-Token läuft nach 30 Minuten ab (Server-Default); die
   Integration holt sich über ihre Sitzung automatisch ein neues, ohne Passwort
   und ohne 2FA-Code.

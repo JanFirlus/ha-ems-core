@@ -13,12 +13,12 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import EMSApiClient, EMSApiError, EMSAuthError, EMSOtpRequired, EMSRateLimited
 from .const import (
     CONF_HOST,
-    CONF_INCLUDE_DEVICES,
+    CONF_DEVICE_VALUES,
     CONF_OTP,
     CONF_PASSWORD,
     CONF_REFRESH_TOKEN,
     CONF_USERNAME,
-    DEFAULT_INCLUDE_DEVICES,
+    DEFAULT_DEVICE_VALUES,
     DOMAIN,
 )
 
@@ -40,7 +40,7 @@ class EMSCoreConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     bei aktiver 2FA zusätzlich der Code. Gespeichert wird kein Passwort, sondern
     eine Refresh-Sitzung des EMS ("Home Assistant" unter Angemeldete Apps)."""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self) -> None:
         self._pending: dict[str, Any] = {}
@@ -151,11 +151,12 @@ class EMSCoreConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class EMSCoreOptionsFlow(config_entries.OptionsFlow):
-    """Optionen: Standard nur Ladepunkte/Fahrzeuge, optional alter Geräte-Umfang."""
+    """Erweitert: Rohwert je EMS-Gerät als Diagnose-Sensor (alter Geräte-Umfang).
+    Energiefluss, Laden, Wärmepumpen, Preis und §14a kommen immer."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(data=user_input)
-        current = self.config_entry.options.get(CONF_INCLUDE_DEVICES, DEFAULT_INCLUDE_DEVICES)
-        schema = vol.Schema({vol.Required(CONF_INCLUDE_DEVICES, default=current): bool})
+        current = self.config_entry.options.get(CONF_DEVICE_VALUES, DEFAULT_DEVICE_VALUES)
+        schema = vol.Schema({vol.Required(CONF_DEVICE_VALUES, default=current): bool})
         return self.async_show_form(step_id="init", data_schema=schema)
