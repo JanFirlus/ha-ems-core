@@ -9,6 +9,9 @@ Vorgaben (HA steuert keine Wallbox, das EMS entscheidet und regelt):
   -> PATCH /api/v1/charging/points/{id} (nur Admin-Zugang, sonst nicht angelegt)
 - Ziel-SoC der nächsten Abfahrt je Fahrzeug -> PUT /api/v1/departures/{id}
   (jeder Zugang, wie im EMS)
+- Laden pausiert je Ladepunkt (Schalter) -> POST .../pause bzw. .../resume
+  (jeder Zugang). Einschalten pausiert bis zum Abstecken; wurde im EMS "bis
+  Fortsetzen" pausiert, steht das im Attribut until.
 """
 from __future__ import annotations
 
@@ -19,6 +22,7 @@ from typing import Any
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.components.select import SelectEntity
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.time import TimeEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, EntityCategory
@@ -129,6 +133,34 @@ class EMSChargeModeSelect(_PointEntity, SelectEntity):
         mode = next((m["id"] for m in self._modes() if m["label"] == option), option)
         await send_to_ems(self.coordinator,
                           self.coordinator.client.patch_charge_point(self._wallbox_id, mode=mode))
+
+
+class EMSChargePauseSwitch(_PointEntity, SwitchEntity):
+    """Laden pausiert: Vorrang vor jeder Regelung im EMS, der Lademodus bleibt."""
+
+    _attr_icon = "mdi:pause-circle-outline"
+
+    def __init__(self, coordinator: EMSCoreCoordinator, entry: ConfigEntry, wallbox_id: str) -> None:
+        super().__init__(coordinator, entry, wallbox_id, "charge_paused")
+
+    @property
+    def is_on(self) -> bool | None:
+        point = self._point
+        return bool(point.get("paused")) if point else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        pause = (self._point or {}).get("paused")
+        if not pause:
+            return None
+        return {"since": pause.get("since"), "by": pause.get("by"), "until": pause.get("until"),
+                "reason": pause.get("reason")}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await send_to_ems(self.coordinator, self.coordinator.client.pause_charge_point(self._wallbox_id, "unplug"))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await send_to_ems(self.coordinator, self.coordinator.client.resume_charge_point(self._wallbox_id))
 
 
 class EMSChargePriorityNumber(_PointEntity, NumberEntity):
@@ -278,14 +310,17 @@ def _setup(coordinator: EMSCoreCoordinator, entry: ConfigEntry, async_add_entiti
 
 def setup_point_entities(coordinator: EMSCoreCoordinator, entry: ConfigEntry,
                          async_add_entities: AddEntitiesCallback, factory: PointFactory,
-                         needs_control: bool) -> None:
-    """Je Ladepunkt aus der Momentaufnahme eine Entity; Vorgaben nur mit Recht dazu."""
+                         needs_control: bool, needs_key: str | None = None) -> None:
+    """Je Ladepunkt aus der Momentaufnahme eine Entity; Vorgaben nur mit Recht dazu.
+    needs_key: nur anlegen, wenn das EMS dieses Feld liefert (neuere Funktion)."""
     def build(known: set[str]) -> list[Entity]:
         data = coordinator.data
         if needs_control and not data.can_control:
             return []
         new: list[Entity] = []
         for point in data.section("charging", "points") or []:
+            if needs_key and needs_key not in point:
+                continue
             if point["id"] not in known:
                 known.add(point["id"])
                 new.append(factory(coordinator, entry, point["id"]))

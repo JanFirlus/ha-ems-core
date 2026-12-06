@@ -276,3 +276,26 @@ async def test_no_14a_test_switch_on_old_ems(hass: HomeAssistant, aioclient_mock
     _mock_ems(aioclient_mock, state=STATE)
     entry = await _setup(hass)
     assert "loadmgmt_test" not in _by_uid(hass, entry)
+
+
+async def test_pause_switch_per_charge_point(hass: HomeAssistant, aioclient_mock):
+    data = state()
+    data["charging"]["points"][0]["paused"] = None
+    data["permissions"] = {"role": "user", "can_control": False, "reason": "kein Admin"}
+    _mock_ems(aioclient_mock, state=data)
+    aioclient_mock.post(f"{HOST}/api/v1/charging/points/wb1/pause", json={})
+    aioclient_mock.post(f"{HOST}/api/v1/charging/points/wb1/resume", json={})
+    entry = await _setup(hass)
+    uids = _by_uid(hass, entry)
+    key = next(k for k in uids if k.endswith("wb1_charge_paused"))  # auch ohne Admin-Zugang
+    assert hass.states.get(uids[key]).state == "off"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": uids[key]}, blocking=True)
+    assert _calls(aioclient_mock, "POST", "/charging/points/wb1/pause")[0][2] == {"until": "unplug"}
+    await hass.services.async_call("switch", "turn_off", {"entity_id": uids[key]}, blocking=True)
+    assert _calls(aioclient_mock, "POST", "/charging/points/wb1/resume")
+
+
+async def test_no_pause_switch_on_old_ems(hass: HomeAssistant, aioclient_mock):
+    _mock_ems(aioclient_mock, state=STATE)  # Ladepunkt ohne Feld "paused"
+    entry = await _setup(hass)
+    assert not any(k.endswith("charge_paused") for k in _by_uid(hass, entry))

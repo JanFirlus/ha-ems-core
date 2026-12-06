@@ -100,6 +100,9 @@ erscheinen ohne Neuladen.
   aktueller und letzter Ladevorgang, `binary_sensor` Lädt und angesteckt
 - Vorgaben (Admin): Lademodus (Auswahl), Priorität (kleiner = wichtiger, gilt
   auch für §14a), „Günstig laden fertig bis“ (Uhrzeit)
+- Schalter **Laden pausiert** (jeder Zugang, EMS ab ems-stack #98): Ein =
+  pausiert bis zum Abstecken, Vorrang vor Modus, Abfahrt, Stromanbieter und PV;
+  Aus = fortsetzen. Attribute: seit, von wem, bis wann
 
 **Je Fahrzeug**
 - Ladeleistung, Ladepunkt, Ladestand (wenn bekannt), Energie/Kosten, Netz/PV,
