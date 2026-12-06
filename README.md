@@ -143,6 +143,37 @@ EMS-Geräte melden“.
 
 Poll-Intervall: 30s (fest).
 
+## Stromfluss-Karte
+
+Die Integration bringt eine eigene Lovelace-Karte mit, die zeigt, was das
+EMS-Web unter „Übersicht → Jetzt“ und „Energie → Energiefluss“ zeigt:
+
+- **Jetzt:** PV, Netz, Haus, Akku mit laufenden Flusslinien und einem Satz,
+  was gerade passiert („Überschuss: 640 W gehen ins Netz“). Live aus der
+  Momentaufnahme der Integration (alle 30 s), ohne Entity-IDs.
+- **Bilanz:** Tag/Monat/Jahr mit ‹ › blättern, Energiefluss als Sankey (PV,
+  Akku, Netzbezug → Haus, Wärmepumpe, Warmwasser, Laden, Akku, Einspeisung),
+  Autarkie, Eigenverbrauch, Netzkosten. Daten 1:1 aus `/api/v1/energy/summary`.
+- Fehlende Messwerte stehen als „–“ und unter dem Diagramm als „Kein Messwert:
+  …“, nie als 0. Lücken in der Aufzeichnung zeigt die Karte als „Unvollständig:
+  X % aufgezeichnet“. Veraltete Werte oder ein nicht erreichbares EMS blenden
+  das Diagramm ab.
+
+Nach Update und Neustart: Dashboard bearbeiten → Karte hinzufügen → „EMS
+Stromfluss“. Eine Ressource muss nicht angelegt werden. YAML:
+
+```yaml
+type: custom:ems-energy-flow-card
+title: Stromfluss        # optional
+show_live: true          # optional
+show_balance: true       # optional
+period: day              # optional: day | month | year
+entry_id: ...            # nur bei mehreren EMS-Instanzen
+```
+
+Erscheint die Karte nach dem Update nicht in der Auswahl, einmal den
+Browser-Cache leeren bzw. die Companion-App neu laden.
+
 ## Bekannte Einschränkungen
 
 - Mit „Rohwerte je EMS-Gerät“: neue Geräte, die im EMS **nach** dem

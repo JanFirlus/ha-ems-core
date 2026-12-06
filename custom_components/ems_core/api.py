@@ -193,6 +193,11 @@ class EMSApiClient:
     async def get_loadmanagement(self) -> dict:
         return await self._get("/api/v1/loadmanagement/status")
 
+    async def get_energy_summary(self, period: str = "day", date: str | None = None) -> dict:
+        """Bilanz mit Energieflüssen (Sankey) für Tag/Monat/Jahr, wie die Energie-Ansicht im Web."""
+        query = f"period={period}" + (f"&date={date}" if date else "")
+        return await self._get(f"/api/v1/energy/summary?{query}")
+
     async def get_state(self) -> dict:
         """Momentaufnahme für HA (ems-stack ab /api/v1/integration/state)."""
         return await self._get("/api/v1/integration/state")
