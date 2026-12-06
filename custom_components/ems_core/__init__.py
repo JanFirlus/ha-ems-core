@@ -47,6 +47,7 @@ from .const import (
 )
 from .coordinator import EMSCoreCoordinator
 from .entity import send_to_ems
+from .flow_card import async_setup_flow_card
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,6 +80,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         await send_to_ems(coordinator, coordinator.client.create_departure(payload))
 
     hass.services.async_register(DOMAIN, SERVICE_SET_DEPARTURE, _set_departure, schema=SET_DEPARTURE_SCHEMA)
+    await async_setup_flow_card(hass)
     return True
 
 
