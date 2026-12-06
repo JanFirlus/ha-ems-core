@@ -231,6 +231,9 @@
       },
       "price_control_rule": {
         "name": "Price control"
+      },
+      "charge_paused": {
+        "name": "Charging paused"
       }
     },
     "time": {

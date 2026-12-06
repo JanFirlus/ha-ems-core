@@ -234,6 +234,9 @@
       },
       "test_14a": {
         "name": "§14a-Test (Simulation)"
+      },
+      "charge_paused": {
+        "name": "Laden pausiert"
       }
     },
     "time": {

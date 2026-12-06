@@ -202,6 +202,13 @@ class EMSApiClient:
     async def patch_charge_point(self, wallbox_id: str, **fields: Any) -> None:
         await self._request("PATCH", f"/api/v1/charging/points/{wallbox_id}", fields)
 
+    async def pause_charge_point(self, wallbox_id: str, until: str = "unplug") -> None:
+        """Laden pausieren (ems-stack ab PR #98), jeder Zugang darf das."""
+        await self._request("POST", f"/api/v1/charging/points/{wallbox_id}/pause", {"until": until})
+
+    async def resume_charge_point(self, wallbox_id: str) -> None:
+        await self._request("POST", f"/api/v1/charging/points/{wallbox_id}/resume", {})
+
     async def set_plan_priority(self, **fields: Any) -> None:
         await self._request("PUT", "/api/v1/charging/plan-priority", fields)
 
