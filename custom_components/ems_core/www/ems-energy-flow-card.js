@@ -15,7 +15,7 @@
 //   show_balance: true
 //   period: day | month | year
 
-const CARD_VERSION = "0.7.0";
+const CARD_VERSION = "0.7.1";
 const NOISE_W = 30; // darunter gilt ein Fluss als "steht" (wie FLOW_NOISE_W im EMS-Web)
 const HIGH_IMPORT_W = 4000;
 const STALE_AFTER_S = 120;
@@ -117,7 +117,13 @@ function coverage(s, now = new Date()) {
   return { pct: Math.min(99, Math.round((s.bucket_count / expected) * 100)), missingH: (expected - s.bucket_count) / 4 };
 }
 
-function sankeyLayout(flowsIn, H, { pad = 10, gap = 14, labelH = 34 } = {}) {
+// Endverbraucher (summary.breakdown) nur, wenn wenigstens ein Gerät zugeordnet ist
+function usableBreakdown(bd) {
+  const ok = bd && Object.values(bd).some((list) => (list || []).some((e) => e.id !== "unassigned" && isNum(e.kwh) && e.kwh > 0));
+  return ok ? bd : null;
+}
+
+function sankeyLayout(flowsIn, H, { pad = 10, gap = 14, labelH = 34, breakdown = null } = {}) {
   const flows = (flowsIn || []).filter((f) => isNum(f.kwh) && f.kwh > 0);
   const total = flows.reduce((a, f) => a + f.kwh, 0);
   if (total <= 0) return null;
@@ -129,13 +135,27 @@ function sankeyLayout(flowsIn, H, { pad = 10, gap = 14, labelH = 34 } = {}) {
   const sum = (pred) => flows.filter(pred).reduce((a, f) => a + f.kwh, 0);
   const left = sources.map((k) => ({ key: k, value: sum((f) => f.source === k) }));
   const right = targets.map((k) => ({ key: k, value: sum((f) => f.target === k) }));
-  const scale = Math.max(0, (H - 2 * pad - gap * (Math.max(left.length, right.length) - 1)) / total);
+  // Dritte Spalte: Geräte je aufgeteilter Senke, andere Senken laufen durch
+  const bd = usableBreakdown(breakdown);
+  const devices = [];
+  if (bd) {
+    for (const r of right) {
+      const parts = (bd[r.key] || []).filter((e) => isNum(e.kwh) && e.kwh > 0);
+      if (parts.length) {
+        r.split = true;
+        for (const e of parts) devices.push({ key: `${r.key}:${e.id}`, parent: r.key, value: e.kwh, label: e.name || e.id, unassigned: e.id === "unassigned" });
+      } else devices.push({ key: r.key, parent: r.key, value: r.value, label: TARGET_LABELS[r.key] || r.key, pass: true });
+    }
+  }
+  const maxNodes = Math.max(left.length, right.length, devices.length);
+  const scaleTotal = Math.max(total, devices.reduce((a, d) => a + d.value, 0));
+  const scale = Math.max(0, (H - 2 * pad - gap * (maxNodes - 1)) / scaleTotal);
   const place = (nodes) => {
     const used = nodes.reduce((a, n) => a + n.value * scale, 0) + gap * (nodes.length - 1);
     let y = pad + (H - 2 * pad - used) / 2;
     for (const n of nodes) { n.y = y; n.h = Math.max(n.value * scale, 2); n.cursor = y; y += n.h + gap; }
   };
-  place(left); place(right);
+  place(left); place(right); place(devices);
   const L = Object.fromEntries(left.map((n) => [n.key, n])), R = Object.fromEntries(right.map((n) => [n.key, n]));
   const links = [];
   for (const s of sources) for (const t of targets) {
@@ -152,8 +172,15 @@ function sankeyLayout(flowsIn, H, { pad = 10, gap = 14, labelH = 34 } = {}) {
     for (let i = cy.length - 2; i >= 0; i--) cy[i] = Math.min(cy[i], cy[i + 1] - labelH);
     nodes.forEach((n, i) => { n.cy = cy[i]; });
   };
-  centers(left); centers(right);
-  return { left, right, links, total };
+  centers(left); centers(right); centers(devices);
+  const R2 = Object.fromEntries(right.map((n) => [n.key, { ...n, out: n.y }]));
+  const deviceLinks = devices.map((d) => {
+    const h = Math.max(d.value * scale, 1), p = R2[d.parent];
+    const link = { parent: d.parent, device: d.key, kwh: d.value, y0: p.out, y1: d.y, h, pass: !!d.pass, unassigned: !!d.unassigned, label: d.label };
+    p.out += h;
+    return link;
+  });
+  return { left, right, links, total, devices, deviceLinks };
 }
 
 function shiftDate(iso, period, delta) {
@@ -431,32 +458,65 @@ class EmsEnergyFlowCard extends HTMLElement {
   }
 
   _drawSankey(svg, data, caption) {
-    const W = Math.max(280, Math.round(svg.parentElement.clientWidth || 400)), H = 240, NODE_W = 10;
+    const W = Math.max(280, Math.round(svg.parentElement.clientWidth || 400)), NODE_W = 10;
+    const bd = usableBreakdown(data.breakdown);
+    const rows = bd ? Object.values(bd).reduce((a, l) => a + l.length, 0) + 3 : 0;
+    const H = Math.max(240, rows * 38 + 20);
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     svg.style.height = `${H}px`;
-    const lay = sankeyLayout(data.flows, H);
+    const lay = sankeyLayout(data.flows, H, { breakdown: bd });
     if (!lay) {
       const t = el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "nv" }, svg);
       t.textContent = "Keine Energieflüsse im Zeitraum";
       return;
     }
     caption.textContent = `${fmtKwh(lay.total)} bewegt`;
-    const side = W < 420 ? 84 : 112, xL = side, xR = W - side - NODE_W;
+    const three = lay.devices.length > 0, narrow = W < 420;
+    // Mit Endverbrauchern: links nur Quellen (kurz), rechts Gerätenamen (länger)
+    const sideL = three ? (narrow ? 72 : 96) : (narrow ? 84 : 112);
+    const sideR = three ? (narrow ? 96 : 140) : sideL;
+    const xL = sideL, xR = W - sideR - NODE_W;
+    const xM = three ? Math.round(xL + (xR - xL) * 0.3) : xR;
+    const fit = (text, px) => {
+      const max = Math.max(4, Math.floor(px / 7.2));
+      return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+    };
+    const band = (x0, x1, y0, y1, h) => {
+      const xm = (x0 + x1) / 2;
+      return `M${x0},${y0} C${xm},${y0} ${xm},${y1} ${x1},${y1} L${x1},${y1 + h} C${xm},${y1 + h} ${xm},${y0 + h} ${x0},${y0 + h} Z`;
+    };
     for (const l of lay.links) {
-      const x0 = xL + NODE_W, x1 = xR, xm = (x0 + x1) / 2;
+      const x0 = xL + NODE_W, x1 = xM, xm = (x0 + x1) / 2;
       const d = `M${x0},${l.y0} C${xm},${l.y0} ${xm},${l.y1} ${x1},${l.y1} L${x1},${l.y1 + l.h} C${xm},${l.y1 + l.h} ${xm},${l.y0 + l.h} ${x0},${l.y0 + l.h} Z`;
       const path = el("path", { d, fill: COLORS[l.source] || "#888", opacity: 0.42 }, svg);
       const tt = el("title", {}, path);
       tt.textContent = `${SOURCE_LABELS[l.source] || l.source} → ${TARGET_LABELS[l.target] || l.target}: ${fmtKwh(l.kwh)}`;
     }
-    const node = (n, x, color, label, left) => {
+    const grey = "var(--disabled-text-color, #9e9e9e)";
+    for (const l of lay.deviceLinks) {
+      const color = l.unassigned ? grey : (TARGET_COLORS[l.parent] || COLORS.home);
+      const path = el("path", { d: band(xM + NODE_W, xR, l.y0, l.y1, l.h), fill: color, opacity: l.pass ? 0.18 : 0.32 }, svg);
+      if (!l.pass) el("title", {}, path).textContent = `${TARGET_LABELS[l.parent] || l.parent} → ${l.label}: ${fmtKwh(l.kwh)}`;
+    }
+    const node = (n, x, color, label, left, { cy = n.cy, cls = "", maxPx = null } = {}) => {
       el("rect", { x, y: n.y, width: NODE_W, height: n.h, rx: 2, fill: color }, svg);
+      if (cy === null) return;
       const tx = left ? x - 6 : x + NODE_W + 6, anchor = left ? "end" : "start";
-      el("text", { x: tx, y: n.cy - 2, "text-anchor": anchor, class: "nl" }, svg).textContent = label;
-      el("text", { x: tx, y: n.cy + 14, "text-anchor": anchor, class: "nv" }, svg).textContent = fmtKwh(n.value);
+      const t = el("text", { x: tx, y: cy - 2, "text-anchor": anchor, class: `nl ${cls}` }, svg);
+      t.textContent = maxPx ? fit(label, maxPx) : label;
+      if (t.textContent !== label) el("title", {}, t).textContent = label;
+      el("text", { x: tx, y: cy + 14, "text-anchor": anchor, class: `nv ${cls}` }, svg).textContent = fmtKwh(n.value);
     };
     lay.left.forEach((n) => node(n, xL, COLORS[n.key] || "#888", SOURCE_LABELS[n.key] || n.key, true));
-    lay.right.forEach((n) => node(n, xR, TARGET_COLORS[n.key] || COLORS.home, TARGET_LABELS[n.key] || n.key, false));
+    if (!three) {
+      lay.right.forEach((n) => node(n, xR, TARGET_COLORS[n.key] || COLORS.home, TARGET_LABELS[n.key] || n.key, false, { maxPx: sideR - 8 }));
+      return;
+    }
+    // Mitte: nur aufgeteilte Senken beschriften (mit Kontur über den Bändern), durchlaufende stehen rechts
+    lay.right.forEach((n) => node(n, xM, TARGET_COLORS[n.key] || COLORS.home, TARGET_LABELS[n.key] || n.key, false,
+      { cy: n.split ? n.y + n.h / 2 : null, cls: "halo", maxPx: xR - xM - NODE_W - 12 }));
+    lay.devices.forEach((d) => node(d, xR, d.unassigned ? grey : (TARGET_COLORS[d.parent] || COLORS.home), d.label, false,
+      { cls: d.unassigned ? "unassigned" : "", maxPx: sideR - 8 }));
   }
 }
 
@@ -521,6 +581,8 @@ const STYLE = `
   .sankey { width: 100%; display: block; }
   .sankey .nl { font-size: 12px; fill: var(--secondary-text-color); }
   .sankey .nv { font-size: 13px; font-weight: 600; fill: var(--primary-text-color); }
+  .sankey .halo { paint-order: stroke; stroke: var(--card-background-color, #fff); stroke-width: 3px; stroke-linejoin: round; }
+  .sankey .unassigned { font-style: italic; fill: var(--secondary-text-color); }
   .shares { font-size: 0.9em; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
   .shares i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
   dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 8px 0 0; font-size: 0.9em; }
@@ -543,4 +605,4 @@ if (!customElements.get("ems-energy-flow-card")) {
 }
 
 // Für Tests in Node (kein Einfluss im Browser)
-if (typeof module !== "undefined") module.exports = { describe, coverage, sankeyLayout, shiftDate, periodKey, gridNet };
+if (typeof module !== "undefined") module.exports = { describe, coverage, sankeyLayout, usableBreakdown, shiftDate, periodKey, gridNet };

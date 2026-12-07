@@ -10,6 +10,7 @@ SUMMARY = {
     "period": "day", "start": "2026-12-06T00:00:00+01:00", "end": "2026-12-07T00:00:00+01:00",
     "has_data": True, "bucket_count": 40, "totals": {"pv": 4.0, "consumption": 10.0},
     "flows": [{"source": "pv", "target": "home", "kwh": 4.0}, {"source": "grid", "target": "home", "kwh": 6.0}],
+    "breakdown": {"loadpoint": [{"id": "wb1", "name": "Carport", "kwh": 2.0}]},
     "kpi": {"autarky_pct": 40.0}, "now": "2026-12-06T10:00:00+01:00",
     "series": [{"start": "x"}] * 96,
 }
@@ -37,6 +38,7 @@ async def test_energy_summary_proxies_ems_without_series(hass: HomeAssistant, ai
     await ws.send_json({"id": 1, "type": "ems_core/energy_summary", "period": "month", "date": "2026-11-03"})
     msg = await ws.receive_json()
     assert msg["success"], msg
+    assert msg["result"]["breakdown"] == SUMMARY["breakdown"]
     assert msg["result"]["flows"] == SUMMARY["flows"] and msg["result"]["bucket_count"] == 40
     assert "series" not in msg["result"]
 

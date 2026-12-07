@@ -33,7 +33,8 @@ CARD_URL = "/ems_core_static/ems-energy-flow-card.js"
 FLOW_FIELDS = ("pv_production_w", "grid_import_w", "grid_export_w", "house_consumption_w",
                "consumer_w", "battery_power_w", "battery_soc_percent")
 # Aus der Bilanz nur, was die Karte zeigt (Zeitreihen bleiben im EMS)
-SUMMARY_FIELDS = ("period", "start", "end", "has_data", "bucket_count", "totals", "flows", "kpi", "now")
+SUMMARY_FIELDS = ("period", "start", "end", "has_data", "bucket_count", "totals", "flows", "breakdown", "kpi",
+                  "now")
 
 
 async def async_setup_flow_card(hass: HomeAssistant) -> None:
