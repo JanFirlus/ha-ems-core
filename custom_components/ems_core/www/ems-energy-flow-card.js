@@ -15,7 +15,7 @@
 //   show_balance: true
 //   period: day | month | year
 
-const CARD_VERSION = "0.7.1";
+const CARD_VERSION = "0.7.2";
 const NOISE_W = 30; // darunter gilt ein Fluss als "steht" (wie FLOW_NOISE_W im EMS-Web)
 const HIGH_IMPORT_W = 4000;
 const STALE_AFTER_S = 120;
@@ -27,7 +27,7 @@ const COLORS = {
 };
 const SOURCE_LABELS = { pv: "PV", grid: "Netzbezug", battery: "Akku" };
 const TARGET_LABELS = {
-  home: "Haus", heatpump: "Wärmepumpe", water_heater: "Warmwasser", loadpoint: "Laden",
+  home: "Haus", heatpump: "Heizung", water_heater: "Warmwasser", loadpoint: "Laden",
   battery: "Akku laden", grid: "Einspeisung",
 };
 const TARGET_COLORS = {
