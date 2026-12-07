@@ -147,13 +147,35 @@ function sankeyLayout(flowsIn, H, { pad = 10, gap = 14, labelH = 34, breakdown =
       } else devices.push({ key: r.key, parent: r.key, value: r.value, label: TARGET_LABELS[r.key] || r.key, pass: true });
     }
   }
-  const maxNodes = Math.max(left.length, right.length, devices.length);
-  const scaleTotal = Math.max(total, devices.reduce((a, d) => a + d.value, 0));
-  const scale = Math.max(0, (H - 2 * pad - gap * (maxNodes - 1)) / scaleTotal);
+  // Jeder Knoten belegt mindestens eine Labelhöhe, das Rechteck sitzt mittig darin.
+  // Sonst rutschen die Beschriftungen kleiner Knoten auf ihre Nachbarn.
+  const minSlot = Math.max(0, labelH - gap), avail = H - 2 * pad;
+  const columns = [left, right, devices].filter((c) => c.length);
+  const maxNodes = Math.max(...columns.map((c) => c.length));
+  const scaleTotal = Math.max(...columns.map((c) => c.reduce((a, n) => a + n.value, 0)));
+  let scale = Math.max(0, (avail - gap * (maxNodes - 1)) / scaleTotal);
+  for (let iter = 0; iter < 10; iter++) {
+    let next = scale;
+    for (const nodes of columns) {
+      const big = nodes.filter((n) => n.value * scale >= minSlot);
+      const bigSum = big.reduce((a, n) => a + n.value, 0);
+      if (bigSum <= 0) continue;
+      next = Math.min(next, Math.max(0, (avail - gap * (nodes.length - 1) - minSlot * (nodes.length - big.length)) / bigSum));
+    }
+    if (next >= scale - 1e-9) break;
+    scale = next;
+  }
   const place = (nodes) => {
-    const used = nodes.reduce((a, n) => a + n.value * scale, 0) + gap * (nodes.length - 1);
-    let y = pad + (H - 2 * pad - used) / 2;
-    for (const n of nodes) { n.y = y; n.h = Math.max(n.value * scale, 2); n.cursor = y; y += n.h + gap; }
+    const slot = (n) => Math.max(n.value * scale, 2, minSlot);
+    const used = nodes.reduce((a, n) => a + slot(n), 0) + gap * Math.max(nodes.length - 1, 0);
+    let y = pad + Math.max(0, (avail - used) / 2);
+    for (const n of nodes) {
+      const s = slot(n);
+      n.h = Math.max(n.value * scale, 2);
+      n.y = y + (s - n.h) / 2;
+      n.cursor = n.y;
+      y += s + gap;
+    }
   };
   place(left); place(right); place(devices);
   const L = Object.fromEntries(left.map((n) => [n.key, n])), R = Object.fromEntries(right.map((n) => [n.key, n]));
@@ -460,8 +482,9 @@ class EmsEnergyFlowCard extends HTMLElement {
   _drawSankey(svg, data, caption) {
     const W = Math.max(280, Math.round(svg.parentElement.clientWidth || 400)), NODE_W = 10;
     const bd = usableBreakdown(data.breakdown);
+    // Geräte-Spalte: je Zeile Platz für Name + Wert plus etwas Höhe für die großen Bänder
     const rows = bd ? Object.values(bd).reduce((a, l) => a + l.length, 0) + 3 : 0;
-    const H = Math.max(240, rows * 38 + 20);
+    const H = Math.max(240, rows * 52 + 20);
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     svg.style.height = `${H}px`;
     const lay = sankeyLayout(data.flows, H, { breakdown: bd });
