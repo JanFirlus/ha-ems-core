@@ -1,6 +1,6 @@
 // EMS Fahrzeugkarte für Home Assistant (ausgeliefert von der Integration EMS Core).
 // Je Fahrzeug: Ladestand mit Ziel, Reichweite, was gerade passiert, Ladeplan
-// als Zeitstrahl (geplante Ladefenster, Spätstart, fertig bis, Preis im
+// als Zeitstrahl (geplante Ladefenster, spätester Ladebeginn, fertig bis, Preis im
 // Hintergrund), nächste Abfahrt und laufender Ladevorgang. Nur lesend.
 //
 // Daten über den Websocket-Befehl der Integration (vehicle_card.py):
@@ -61,6 +61,14 @@ const toDate = (iso) => (iso ? new Date(iso) : null);
 const valid = (d) => d instanceof Date && !Number.isNaN(d.getTime());
 
 // "07:00", "morgen 07:00", "Do 07:00"
+/** Auf 15 min abgerundet (spätester Ladebeginn: die krumme Minute sagt niemandem etwas). */
+function quarterDown(iso) {
+  const d = toDate(iso);
+  if (!valid(d)) return iso;
+  d.setMinutes(d.getMinutes() - (d.getMinutes() % 15), 0, 0);
+  return d.toISOString();
+}
+
 function fmtWhen(iso, now = new Date()) {
   const d = toDate(iso);
   if (!valid(d)) return "–";
@@ -363,7 +371,7 @@ class EmsVehicleCard extends BaseElement {
     if (isNum(plan.need_kwh) && plan.need_kwh > 0) facts.push(`Bedarf ${fmtKwh(plan.need_kwh)}`);
     else if (isNum(plan.planned_kwh) && plan.planned_kwh > 0) facts.push(`geplant ${fmtKwh(plan.planned_kwh)}`);
     if (isNum(plan.duration_min) && plan.duration_min > 0) facts.push(`Dauer ca. ${fmtDuration(plan.duration_min)}`);
-    if (plan.latest_start && plan.phase === "hold") facts.push(`Start spätestens ${fmtWhen(plan.latest_start, now)}`);
+    if (plan.latest_start && plan.phase === "hold") facts.push(`spätester Ladebeginn ca. ${fmtWhen(quarterDown(plan.latest_start), now)}`);
     const windowsText = bars.length
       ? `Ladefenster: ${(plan.windows || []).filter((w) => new Date(w.end) > now).slice(0, 4).map((w) => `${fmtWhen(w.start, now)}–${new Date(w.end).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`).join(", ")}`
       : "";
@@ -373,7 +381,7 @@ class EmsVehicleCard extends BaseElement {
         <div class="tl" role="img" aria-label="${esc(windowsText || "Ladeplan")}">
           ${prices.map((p) => `<div class="price" style="left:${p.left}%;width:${p.width}%;opacity:${(0.08 + p.rel * 0.32).toFixed(2)}" title="${nf(1).format(p.price)} ct/kWh"></div>`).join("")}
           ${bars.map((b) => `<div class="win" style="left:${b.left}%;width:${Math.max(b.width, 0.6)}%" title="lädt ${fmtWhen(b.start, now)}–${fmtWhen(b.end, now)}"></div>`).join("")}
-          ${ls !== null ? `<div class="mark start" style="left:${ls}%" title="Spätstart ${fmtWhen(plan.latest_start, now)}"></div>` : ""}
+          ${ls !== null ? `<div class="mark start" style="left:${ls}%" title="spätester Ladebeginn ${fmtWhen(plan.latest_start, now)}"></div>` : ""}
           ${rb !== null ? `<div class="mark ready" style="left:${rb}%" title="fertig bis ${fmtWhen(plan.ready_by, now)}"></div>` : ""}
           <div class="now" title="jetzt"></div>
         </div>

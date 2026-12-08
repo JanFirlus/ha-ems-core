@@ -82,7 +82,7 @@ def plan_text(plan: dict[str, Any] | None, now: dt.datetime | None = None) -> st
 
 
 def plan_start(plan: dict[str, Any] | None, now: dt.datetime | None = None) -> dt.datetime | None:
-    """Nächster geplanter Ladebeginn: erstes noch nicht beendetes Fenster, sonst Spätstart."""
+    """Nächster geplanter Ladebeginn: erstes noch nicht beendetes Fenster, sonst spätester Ladebeginn."""
     if not plan:
         return None
     now = now or dt_util.utcnow()
