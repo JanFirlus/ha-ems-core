@@ -190,6 +190,30 @@
           "failsafe": "Rückfallwert",
           "unknown": "Unbekannt"
         }
+      },
+      "vehicle_status": {
+        "name": "Fahrzeugstatus"
+      },
+      "charge_plan": {
+        "name": "Ladeplan"
+      },
+      "plan_start": {
+        "name": "Geplanter Ladestart"
+      },
+      "plan_ready_by": {
+        "name": "Ladeplan fertig bis"
+      },
+      "range": {
+        "name": "Reichweite"
+      },
+      "odometer": {
+        "name": "Kilometerstand"
+      },
+      "car_target_soc": {
+        "name": "Ladelimit im Auto"
+      },
+      "remaining_time": {
+        "name": "Restladezeit"
       }
     },
     "binary_sensor": {
@@ -204,6 +228,9 @@
       },
       "stale": {
         "name": "Messwerte veraltet"
+      },
+      "vehicle_connected": {
+        "name": "Angesteckt"
       }
     },
     "select": {

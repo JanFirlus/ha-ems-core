@@ -15,7 +15,7 @@
 //   show_balance: true
 //   period: day | month | year
 
-const CARD_VERSION = "0.7.2";
+const CARD_VERSION = "0.8.0";
 const NOISE_W = 30; // darunter gilt ein Fluss als "steht" (wie FLOW_NOISE_W im EMS-Web)
 const HIGH_IMPORT_W = 4000;
 const STALE_AFTER_S = 120;

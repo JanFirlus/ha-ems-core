@@ -74,6 +74,10 @@ class EMSCoreData:
         return next((v for v in self.section("departures", "vehicles") or []
                      if v.get("vehicle_id") == vehicle_id), None)
 
+    def state_vehicle(self, vehicle_id: str) -> dict[str, Any] | None:
+        """Fahrzeug aus der Momentaufnahme (SoC, Live-Werte, Ladeplan), None bei älterem EMS."""
+        return next((v for v in self.section("vehicles") or [] if v.get("id") == vehicle_id), None)
+
     def departure_item(self, departure_id: str) -> dict[str, Any] | None:
         return next((d for d in self.section("departures", "items") or [] if d.get("id") == departure_id), None)
 

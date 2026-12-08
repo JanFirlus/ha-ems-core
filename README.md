@@ -109,6 +109,15 @@ erscheinen ohne Neuladen.
   aktueller und letzter Ladevorgang, `binary_sensor` Lädt
 - Nächste Abfahrt (Zeitpunkt, Ziel-SoC als Attribut) und „Ziel-SoC nächste
   Abfahrt“ zum Ändern, wenn im EMS die Funktion Abfahrtszeiten an ist
+- Ab 0.8 (EMS mit Fahrzeug-Block in `/integration/state`): **Fahrzeugstatus**
+  (Klartext, was gerade passiert), **Ladeplan** als Satz, z. B. „Abfahrt:
+  wartet, 80 % bis morgen 07:00, Start morgen 02:00“, mit Attributen Quelle
+  (Abfahrt/Günstig laden/Stromanbieter), Ziel-SoC, Bedarf, Dauer, Spätstart
+  und den geplanten Ladefenstern; „Geplanter Ladestart“ und „Ladeplan fertig
+  bis“ (Zeitpunkte), `binary_sensor` Angesteckt
+- Mit Hersteller-Zugang im EMS zusätzlich Reichweite, Kilometerstand
+  (`total_increasing`), Ladelimit im Auto und Restladezeit. Das EMS fragt dafür
+  nichts extra beim Hersteller ab, es sind die Werte seines letzten Abrufs
 - Aktion `ems_core.set_departure`: einmalige Abfahrt mit Ziel-SoC anlegen
 
 **Je Wärmepumpe / Heizstab** (gleiches Gerät wie bisher)
@@ -173,6 +182,34 @@ entry_id: ...            # nur bei mehreren EMS-Instanzen
 
 Erscheint die Karte nach dem Update nicht in der Auswahl, einmal den
 Browser-Cache leeren bzw. die Companion-App neu laden.
+
+## Fahrzeugkarte
+
+Ab 0.8 bringt die Integration eine zweite Karte mit, „EMS Fahrzeuge“ (Typ
+`custom:ems-vehicle-card`), ebenfalls ohne Ressource. Je Fahrzeug:
+
+- Ladestand als Balken mit Markierung für das Ziel (Ladeplan, sonst nächste
+  Abfahrt, sonst Ladelimit im Auto), Reichweite, Restladezeit
+- was gerade passiert: „Lädt an Garage mit 7,2 kW“, „Wartet an Garage“,
+  „Pausiert“, „Nicht angesteckt“
+- **Ladeplan** als Zeitstrahl von jetzt bis zur Fertig-Uhrzeit: geplante
+  Ladefenster (lila), Spätstart (gestrichelt), fertig bis (grün), Strompreis
+  im Hintergrund (je dunkler, desto teurer), darunter Bedarf, Dauer und die
+  Begründung des EMS
+- nächste Abfahrt mit Ziel-SoC und laufender Ladevorgang (kWh, Kosten, PV-Anteil)
+
+Ein älteres EMS ohne Fahrzeug-Block zeigt Ladestand, Ladepunkt, Abfahrt und
+Ladevorgang, aber keinen Ladeplan. YAML:
+
+```yaml
+type: custom:ems-vehicle-card
+title: Fahrzeuge         # optional
+vehicle: Elroq           # optional: Name oder ID, auch als Liste; ohne = alle
+show_plan: true          # optional
+show_price: true         # optional: Preis im Zeitstrahl
+hide_disabled: true      # optional: im EMS deaktivierte Fahrzeuge ausblenden
+entry_id: ...            # nur bei mehreren EMS-Instanzen
+```
 
 ## Bekannte Einschränkungen
 

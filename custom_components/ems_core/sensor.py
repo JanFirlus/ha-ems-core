@@ -21,6 +21,7 @@ from .controls import EMSChargeStatusSensor, EMSNextDepartureSensor, setup_point
 from .coordinator import EMSCoreCoordinator, EMSDeviceData
 from .heat import setup_heat_sensors
 from .hub import setup_hub_sensors
+from .vehicle import setup_vehicle_state_entities
 
 
 def extract_power_w(detail: dict[str, Any] | None) -> float | None:
@@ -129,6 +130,7 @@ async def async_setup_entry(
     setup_charge_entities(coordinator, entry, async_add_entities, binary=False)
     setup_point_entities(coordinator, entry, async_add_entities, EMSChargeStatusSensor, needs_control=False)
     setup_vehicle_entities(coordinator, entry, async_add_entities, EMSNextDepartureSensor)
+    setup_vehicle_state_entities(coordinator, entry, async_add_entities, binary=False)
     setup_hub_sensors(coordinator, entry, async_add_entities)
     setup_heat_sensors(coordinator, entry, async_add_entities)
     if not coordinator.device_values:
