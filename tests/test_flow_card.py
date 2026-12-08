@@ -75,8 +75,10 @@ async def test_card_is_served_and_registered_with_frontend(hass: HomeAssistant, 
     _mock_ems(aioclient_mock, state=STATE)
     with patch("homeassistant.components.frontend.add_extra_js_url") as add_url:
         await _setup(hass)
-    url = add_url.call_args.args[1]
-    assert url.startswith("/ems_core_static/ems-energy-flow-card.js?v=")
+    urls = [c.args[1] for c in add_url.call_args_list]
+    assert any(u.startswith("/ems_core_static/ems-energy-flow-card.js?v=") for u in urls)
+    assert any(u.startswith("/ems_core_static/ems-vehicle-card.js?v=") for u in urls)
     client = await hass_client()
-    resp = await client.get("/ems_core_static/ems-energy-flow-card.js")
-    assert resp.status == 200 and "ems-energy-flow-card" in await resp.text()
+    for name in ("ems-energy-flow-card", "ems-vehicle-card"):
+        resp = await client.get(f"/ems_core_static/{name}.js")
+        assert resp.status == 200 and name in await resp.text()

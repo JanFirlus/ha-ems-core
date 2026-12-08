@@ -1,4 +1,5 @@
-"""Stromfluss-Karte für Lovelace: liefert die Karte aus und versorgt sie mit Daten.
+"""Lovelace-Karten: liefert Stromfluss- und Fahrzeugkarte aus, versorgt die
+Stromfluss-Karte mit Daten (Fahrzeugkarte: vehicle_card.py).
 
 - Karte: www/ems-energy-flow-card.js, als Frontend-Modul registriert. Damit
   steht "EMS Stromfluss" ohne HACS-Frontend-Repo und ohne Ressource im Dashboard
@@ -27,8 +28,11 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-CARD_FILE = Path(__file__).parent / "www" / "ems-energy-flow-card.js"
+WWW = Path(__file__).parent / "www"
+CARD_FILE = WWW / "ems-energy-flow-card.js"
 CARD_URL = "/ems_core_static/ems-energy-flow-card.js"
+# alle mitgelieferten Karten (Fahrzeugkarte: vehicle_card.py)
+CARDS = ("ems-energy-flow-card.js", "ems-vehicle-card.js")
 
 FLOW_FIELDS = ("pv_production_w", "grid_import_w", "grid_export_w", "house_consumption_w",
                "consumer_w", "battery_power_w", "battery_soc_percent")
@@ -38,8 +42,11 @@ SUMMARY_FIELDS = ("period", "start", "end", "has_data", "bucket_count", "totals"
 
 
 async def async_setup_flow_card(hass: HomeAssistant) -> None:
+    from .vehicle_card import ws_subscribe_vehicles
+
     websocket_api.async_register_command(hass, ws_subscribe_energy_flow)
     websocket_api.async_register_command(hass, ws_energy_summary)
+    websocket_api.async_register_command(hass, ws_subscribe_vehicles)
     await _register_frontend(hass)
 
 
@@ -52,11 +59,13 @@ async def _register_frontend(hass: HomeAssistant) -> None:
         from homeassistant.components.http import StaticPathConfig
 
         version = (await async_get_integration(hass, DOMAIN)).version
-        await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(CARD_FILE), True)])
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(f"/ems_core_static/{name}", str(WWW / name), True) for name in CARDS])
         # Version im URL: nach einem Update lädt der Browser die neue Karte
-        add_extra_js_url(hass, f"{CARD_URL}?v={version}")
-    except Exception:  # noqa: BLE001 - Karte ist Zugabe, Integration muss trotzdem laufen
-        _LOGGER.warning("EMS Core: Stromfluss-Karte konnte nicht registriert werden", exc_info=True)
+        for name in CARDS:
+            add_extra_js_url(hass, f"/ems_core_static/{name}?v={version}")
+    except Exception:  # noqa: BLE001 - Karten sind Zugabe, Integration muss trotzdem laufen
+        _LOGGER.warning("EMS Core: Lovelace-Karten konnten nicht registriert werden", exc_info=True)
 
 
 def _coordinator(hass: HomeAssistant, entry_id: str | None):

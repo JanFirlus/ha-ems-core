@@ -190,6 +190,30 @@
           "failsafe": "Failsafe",
           "unknown": "Unknown"
         }
+      },
+      "vehicle_status": {
+        "name": "Vehicle status"
+      },
+      "charge_plan": {
+        "name": "Charging plan"
+      },
+      "plan_start": {
+        "name": "Planned charging start"
+      },
+      "plan_ready_by": {
+        "name": "Charging plan ready by"
+      },
+      "range": {
+        "name": "Range"
+      },
+      "odometer": {
+        "name": "Odometer"
+      },
+      "car_target_soc": {
+        "name": "Charge limit in car"
+      },
+      "remaining_time": {
+        "name": "Remaining charging time"
       }
     },
     "binary_sensor": {
@@ -204,6 +228,9 @@
       },
       "stale": {
         "name": "Readings stale"
+      },
+      "vehicle_connected": {
+        "name": "Plugged in"
       }
     },
     "select": {

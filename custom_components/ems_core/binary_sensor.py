@@ -15,6 +15,7 @@ from .const import DOMAIN
 from .coordinator import EMSCoreCoordinator, EMSDeviceData
 from .hub import setup_hub_binary
 from .sensor import device_info_for
+from .vehicle import setup_vehicle_state_entities
 
 
 async def async_setup_entry(
@@ -23,6 +24,7 @@ async def async_setup_entry(
     coordinator: EMSCoreCoordinator = hass.data[DOMAIN][entry.entry_id]
 
     setup_charge_entities(coordinator, entry, async_add_entities, binary=True)
+    setup_vehicle_state_entities(coordinator, entry, async_add_entities, binary=True)
     setup_hub_binary(coordinator, entry, async_add_entities)
     if coordinator.device_values:
         async_add_entities(EMSDeviceOnlineSensor(coordinator, entry, device_id)
