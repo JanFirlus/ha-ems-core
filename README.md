@@ -183,6 +183,22 @@ entry_id: ...            # nur bei mehreren EMS-Instanzen
 Erscheint die Karte nach dem Update nicht in der Auswahl, einmal den
 Browser-Cache leeren bzw. die Companion-App neu laden.
 
+Beide Karten haben ab 0.8.1 einen visuellen Editor und passen ihr Layout der
+Breite an: breit (PC) stehen „Jetzt“ und Bilanz bzw. mehrere Fahrzeuge
+nebeneinander, schmal (Handy) untereinander.
+
+**Karte über den ganzen Bildschirm:** Die Breite gibt das Dashboard vor, nicht
+die Karte.
+
+- *Abschnitte-Ansicht:* Abschnitt bearbeiten → Darstellung → **Breite** hoch
+  (z. B. 3 oder 4). Die Karten sind standardmäßig „Karte in voller Breite“
+  und wachsen mit. Wie viele Abschnitte nebeneinander passen, legt die Ansicht
+  fest (Ansicht bearbeiten → max. Abschnitte).
+- *Panel-Ansicht:* Ansicht bearbeiten → Ansichtstyp **Panel (einzelne
+  Karte)**. Mehrere Karten in einen vertikalen Stapel packen.
+- Die klassische *Masonry-Ansicht* hat feste Spalten, dort bleibt die Karte
+  eine Spalte breit.
+
 ## Fahrzeugkarte
 
 Ab 0.8 bringt die Integration eine zweite Karte mit, „EMS Fahrzeuge“ (Typ

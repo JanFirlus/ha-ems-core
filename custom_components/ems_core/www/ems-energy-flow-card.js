@@ -14,8 +14,13 @@
 //   show_live: true
 //   show_balance: true
 //   period: day | month | year
+//
+// Layout: Die Karte füllt die Breite, die ihr das Dashboard gibt (Abschnitte:
+// standardmäßig volle Abschnittsbreite; Panel-Ansicht: ganzer Bildschirm).
+// Ab ca. 760 px Kartenbreite stehen "Jetzt" und Bilanz nebeneinander,
+// schmaler (Handy) untereinander.
 
-const CARD_VERSION = "0.8.0";
+const CARD_VERSION = "0.8.1";
 const NOISE_W = 30; // darunter gilt ein Fluss als "steht" (wie FLOW_NOISE_W im EMS-Web)
 const HIGH_IMPORT_W = 4000;
 const STALE_AFTER_S = 120;
@@ -233,6 +238,10 @@ class EmsEnergyFlowCard extends HTMLElement {
     return { title: "Stromfluss" };
   }
 
+  static getConfigElement() {
+    return document.createElement("ems-energy-flow-card-editor");
+  }
+
   setConfig(config) {
     this._config = { show_live: true, show_balance: true, period: "day", ...(config || {}) };
     if (!PERIODS.some(([p]) => p === this._config.period)) throw new Error("period: day, month oder year");
@@ -253,7 +262,9 @@ class EmsEnergyFlowCard extends HTMLElement {
   }
 
   getGridOptions() {
-    return { columns: 12, min_columns: 6 };
+    // Abschnitte-Ansicht: "Karte in voller Breite". Mit 12 bliebe die Karte bei
+    // einem breiteren Abschnitt (Breite 2, 3, …) nur so breit wie ein Abschnitt.
+    return { columns: "full", min_columns: 6 };
   }
 
   connectedCallback() {
@@ -351,6 +362,7 @@ class EmsEnergyFlowCard extends HTMLElement {
       <style>${STYLE}</style>
       <ha-card>
         <div class="head"><span class="title">${esc(c.title || "Stromfluss")}</span><span class="age" id="age"></span></div>
+        <div class="cols">
         ${c.show_live ? `<div class="section" id="live">
           <div class="banner neutral" id="banner"><b id="b-title">Live-Werte werden geladen …</b><span id="b-text"></span></div>
           ${LIVE_SVG}
@@ -361,6 +373,7 @@ class EmsEnergyFlowCard extends HTMLElement {
           <div class="nav"><button id="prev" aria-label="Zurück">‹</button><span id="ptitle"></span><button id="next" aria-label="Weiter">›</button></div>
           <div id="bal-body"></div>
         </div>` : ""}
+        </div>
       </ha-card>`;
     const root = this.shadowRoot;
     root.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => this._setPeriod(b.dataset.p, isoDate(new Date()))));
@@ -566,7 +579,8 @@ const LIVE_SVG = `
 </svg>`;
 
 const STYLE = `
-  ha-card { display: block; padding: 16px; }
+  :host { display: block; height: 100%; }
+  ha-card { display: block; height: 100%; box-sizing: border-box; padding: 16px; container-type: inline-size; }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
   .title { font-size: 1.2em; font-weight: 500; }
   .age, .muted, .note { color: var(--secondary-text-color); font-size: 0.85em; }
@@ -576,7 +590,7 @@ const STYLE = `
   .banner.good { border-left-color: var(--success-color, #25b366); }
   .banner.warn { border-left-color: var(--warning-color, #f5923e); }
   .banner span { color: var(--secondary-text-color); font-size: 0.85em; }
-  .flow { width: 100%; height: auto; display: block; margin-top: 4px; }
+  .flow { width: 100%; height: auto; max-height: 340px; display: block; margin: 4px auto 0; }
   .dim .flow { opacity: 0.45; }
   .dim .fl { animation: none; }
   .node circle { fill: var(--card-background-color, #fff); stroke-width: 3; }
@@ -612,8 +626,101 @@ const STYLE = `
   dt { color: var(--secondary-text-color); }
   dd { margin: 0; text-align: right; font-weight: 500; }
   .warnbox { background: rgba(245, 146, 62, 0.15); border-radius: 8px; padding: 6px 10px; font-size: 0.85em; margin-bottom: 8px; }
+  /* Breit (PC, Panel-Ansicht): Jetzt links, Bilanz rechts; schmal (Handy): untereinander */
+  @container (min-width: 560px) {
+    .tiles { grid-template-columns: repeat(4, 1fr); }
+  }
+  @container (min-width: 760px) {
+    .cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; align-items: start; }
+    .section + .section { border-top: none; margin-top: 0; padding-top: 0; border-left: 1px solid var(--divider-color); padding-left: 24px; }
+    #live { position: sticky; top: 0; }
+    .tiles { grid-template-columns: 1fr 1fr; }
+  }
+  @container (min-width: 1100px) {
+    .tiles { grid-template-columns: repeat(4, 1fr); }
+  }
 `;
 
+// --- Visueller Editor --------------------------------------------------------
+
+const EDITOR_SCHEMA = [
+  { name: "title", selector: { text: {} } },
+  {
+    type: "grid", name: "", schema: [
+      { name: "show_live", selector: { boolean: {} } },
+      { name: "show_balance", selector: { boolean: {} } },
+    ],
+  },
+  {
+    name: "period",
+    selector: { select: { mode: "dropdown", options: PERIODS.map(([value, label]) => ({ value, label })) } },
+  },
+  { name: "entry_id", selector: { config_entry: { integration: "ems_core" } } },
+];
+const EDITOR_LABELS = {
+  title: "Titel",
+  show_live: "Jetzt (live) anzeigen",
+  show_balance: "Bilanz (Tag/Monat/Jahr) anzeigen",
+  period: "Zeitraum beim Öffnen",
+  entry_id: "EMS-Instanz (nur bei mehreren)",
+};
+const EDITOR_DEFAULTS = { show_live: true, show_balance: true, period: "day" };
+
+// ha-form ist im Karten-Editor nicht immer schon geladen: über eine eingebaute
+// Karte nachladen (übliches Vorgehen für Karten ohne eigenes Build).
+async function ensureHaForm() {
+  if (customElements.get("ha-form")) return;
+  try {
+    const helpers = await window.loadCardHelpers?.();
+    const card = helpers && (await helpers.createCardElement({ type: "entities", entities: [] }));
+    await card?.constructor?.getConfigElement?.();
+  } catch (_) { /* dann eben auf whenDefined warten */ }
+  await customElements.whenDefined("ha-form");
+}
+
+// Werte, die dem Standard entsprechen, nicht ins YAML schreiben
+function cleanConfig(base, value, defaults) {
+  const out = { ...base, ...value };
+  for (const [k, v] of Object.entries(out)) {
+    if (v === "" || v === undefined || v === null || (k in defaults && defaults[k] === v)) delete out[k];
+  }
+  return out;
+}
+
+class EmsEnergyFlowCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = { ...(config || {}) };
+    this._update();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._form) this._form.hass = hass;
+  }
+
+  connectedCallback() {
+    ensureHaForm().then(() => this._update());
+  }
+
+  _update() {
+    if (!this._config || !customElements.get("ha-form")) return;
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.computeLabel = (s) => EDITOR_LABELS[s.name] ?? s.name;
+      this._form.addEventListener("value-changed", (ev) => {
+        ev.stopPropagation();
+        this._config = cleanConfig({ type: this._config.type }, ev.detail.value, EDITOR_DEFAULTS);
+        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this._config }, bubbles: true, composed: true }));
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.schema = EDITOR_SCHEMA;
+    this._form.data = { ...EDITOR_DEFAULTS, ...this._config };
+  }
+}
+
+if (!customElements.get("ems-energy-flow-card-editor")) customElements.define("ems-energy-flow-card-editor", EmsEnergyFlowCardEditor);
 if (!customElements.get("ems-energy-flow-card")) {
   customElements.define("ems-energy-flow-card", EmsEnergyFlowCard);
   window.customCards = window.customCards || [];

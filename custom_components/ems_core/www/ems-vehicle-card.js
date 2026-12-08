@@ -15,8 +15,11 @@
 //   show_plan: true
 //   show_price: true          # Strompreis im Zeitstrahl
 //   hide_disabled: true       # im EMS deaktivierte Fahrzeuge ausblenden
+//
+// Layout: füllt die Breite, die das Dashboard gibt. Breit (PC) stehen mehrere
+// Fahrzeuge nebeneinander, schmal (Handy) untereinander.
 
-const CARD_VERSION = "0.8.0";
+const CARD_VERSION = "0.8.1";
 const STALE_AFTER_S = 120;
 const H = 3600000;
 
@@ -193,6 +196,10 @@ class EmsVehicleCard extends BaseElement {
     return { title: "Fahrzeuge" };
   }
 
+  static getConfigElement() {
+    return document.createElement("ems-vehicle-card-editor");
+  }
+
   setConfig(config) {
     this._config = { show_plan: true, show_price: true, hide_disabled: true, ...(config || {}) };
     this._render();
@@ -210,7 +217,8 @@ class EmsVehicleCard extends BaseElement {
   }
 
   getGridOptions() {
-    return { columns: 12, min_columns: 6 };
+    // Abschnitte-Ansicht: "Karte in voller Breite", wächst mit breiten Abschnitten mit
+    return { columns: "full", min_columns: 6 };
   }
 
   connectedCallback() {
@@ -274,7 +282,7 @@ class EmsVehicleCard extends BaseElement {
       if (!list.length) {
         body = `<div class="msg">${c.vehicle ? `Fahrzeug „${esc([].concat(c.vehicle).join(", "))}“ gibt es im EMS nicht.` : "Im EMS ist kein Fahrzeug angelegt."}</div>`;
       } else {
-        body = list.map((v) => this._vehicle(v, d, now)).join("");
+        body = `<div class="list">${list.map((v) => this._vehicle(v, d, now)).join("")}</div>`;
         if (c.show_plan && !d.plan_supported) {
           body += `<div class="note">Ladeplan: dafür das EMS (ems-stack) aktualisieren.</div>`;
         }
@@ -378,8 +386,8 @@ class EmsVehicleCard extends BaseElement {
 }
 
 const STYLE = `
-  :host { display: block; }
-  ha-card { padding: 12px 16px 14px; }
+  :host { display: block; height: 100%; }
+  ha-card { display: block; height: 100%; box-sizing: border-box; padding: 12px 16px 14px; container-type: inline-size; }
   .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
   .title { font-size: 1.15em; font-weight: 500; }
   .age { font-size: 0.8em; color: var(--secondary-text-color); }
@@ -420,8 +428,103 @@ const STYLE = `
   .facts { font-size: 0.8em; color: var(--secondary-text-color); margin-top: 2px; }
   .reason { font-size: 0.8em; margin-top: 2px; }
   .warnbox { background: rgba(245, 146, 62, 0.15); border-radius: 8px; padding: 4px 10px; font-size: 0.8em; margin-top: 6px; }
+  /* Breit: Fahrzeuge nebeneinander (je mind. 340 px), schmal untereinander */
+  @container (min-width: 720px) {
+    .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px 28px; }
+    .veh + .veh { border-top: none; margin-top: 0; padding-top: 0; }
+  }
 `;
 
+// --- Visueller Editor --------------------------------------------------------
+
+const EDITOR_SCHEMA = [
+  { name: "title", selector: { text: {} } },
+  { name: "vehicle", selector: { text: {} } },
+  {
+    type: "grid", name: "", schema: [
+      { name: "show_plan", selector: { boolean: {} } },
+      { name: "show_price", selector: { boolean: {} } },
+      { name: "hide_disabled", selector: { boolean: {} } },
+    ],
+  },
+  { name: "entry_id", selector: { config_entry: { integration: "ems_core" } } },
+];
+const EDITOR_LABELS = {
+  title: "Titel",
+  vehicle: "Fahrzeug (Name oder ID, mehrere mit Komma; leer = alle)",
+  show_plan: "Ladeplan anzeigen",
+  show_price: "Strompreis im Zeitstrahl",
+  hide_disabled: "Deaktivierte Fahrzeuge ausblenden",
+  entry_id: "EMS-Instanz (nur bei mehreren)",
+};
+const EDITOR_DEFAULTS = { show_plan: true, show_price: true, hide_disabled: true };
+
+async function ensureHaForm() {
+  if (customElements.get("ha-form")) return;
+  try {
+    const helpers = await window.loadCardHelpers?.();
+    const card = helpers && (await helpers.createCardElement({ type: "entities", entities: [] }));
+    await card?.constructor?.getConfigElement?.();
+  } catch (_) { /* dann eben auf whenDefined warten */ }
+  await customElements.whenDefined("ha-form");
+}
+
+// Formular <-> YAML: "Elroq, ID.3" <-> [Elroq, ID.3]; Standardwerte nicht ins YAML
+function vehicleToText(v) {
+  return Array.isArray(v) ? v.join(", ") : v ?? "";
+}
+function vehicleFromText(t) {
+  const list = String(t ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  return list.length > 1 ? list : list[0];
+}
+function editorConfig(type, value) {
+  const out = { type, ...value, vehicle: vehicleFromText(value.vehicle) };
+  for (const [k, v] of Object.entries(out)) {
+    if (v === "" || v === undefined || v === null || (k in EDITOR_DEFAULTS && EDITOR_DEFAULTS[k] === v)) delete out[k];
+  }
+  return out;
+}
+
+class EmsVehicleCardEditor extends BaseElement {
+  setConfig(config) {
+    this._config = { ...(config || {}) };
+    this._update();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._form) this._form.hass = hass;
+  }
+
+  connectedCallback() {
+    ensureHaForm().then(() => this._update());
+  }
+
+  _update() {
+    if (!this._config || !customElements.get("ha-form")) return;
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.computeLabel = (s) => EDITOR_LABELS[s.name] ?? s.name;
+      this._form.addEventListener("value-changed", (ev) => {
+        ev.stopPropagation();
+        this._vehicleText = ev.detail.value.vehicle ?? "";
+        this._config = editorConfig(this._config.type, ev.detail.value);
+        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this._config }, bubbles: true, composed: true }));
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.schema = EDITOR_SCHEMA;
+    // Eingabetext behalten, solange er dasselbe bedeutet (sonst verschwände ein frisch getipptes Komma)
+    const same = this._vehicleText !== undefined &&
+      JSON.stringify(vehicleFromText(this._vehicleText)) === JSON.stringify(this._config.vehicle);
+    this._form.data = { ...EDITOR_DEFAULTS, ...this._config, vehicle: same ? this._vehicleText : vehicleToText(this._config.vehicle) };
+  }
+}
+
+if (typeof customElements !== "undefined" && !customElements.get("ems-vehicle-card-editor")) {
+  customElements.define("ems-vehicle-card-editor", EmsVehicleCardEditor);
+}
 if (typeof customElements !== "undefined" && !customElements.get("ems-vehicle-card")) {
   customElements.define("ems-vehicle-card", EmsVehicleCard);
   window.customCards = window.customCards || [];
@@ -436,4 +539,4 @@ if (typeof customElements !== "undefined" && !customElements.get("ems-vehicle-ca
 }
 
 // Für Tests in Node (kein Einfluss im Browser)
-if (typeof module !== "undefined") module.exports = { socTarget, headline, timelineRange, windowBars, priceBars, pickVehicles, fmtWhen, pos, ticks };
+if (typeof module !== "undefined") module.exports = { editorConfig, vehicleToText, socTarget, headline, timelineRange, windowBars, priceBars, pickVehicles, fmtWhen, pos, ticks };
