@@ -112,7 +112,7 @@ erscheinen ohne Neuladen.
 - Ab 0.8 (EMS mit Fahrzeug-Block in `/integration/state`): **Fahrzeugstatus**
   (Klartext, was gerade passiert), **Ladeplan** als Satz, z. B. „Abfahrt:
   wartet, 80 % bis morgen 07:00, Start morgen 02:00“, mit Attributen Quelle
-  (Abfahrt/Günstig laden/Stromanbieter), Ziel-SoC, Bedarf, Dauer, Spätstart
+  (Abfahrt/Günstig laden/Stromanbieter), Ziel-SoC, Bedarf, Dauer, spätester Ladebeginn
   und den geplanten Ladefenstern; „Geplanter Ladestart“ und „Ladeplan fertig
   bis“ (Zeitpunkte), `binary_sensor` Angesteckt
 - Mit Hersteller-Zugang im EMS zusätzlich Reichweite, Kilometerstand
@@ -209,7 +209,7 @@ Ab 0.8 bringt die Integration eine zweite Karte mit, „EMS Fahrzeuge“ (Typ
 - was gerade passiert: „Lädt an Garage mit 7,2 kW“, „Wartet an Garage“,
   „Pausiert“, „Nicht angesteckt“
 - **Ladeplan** als Zeitstrahl von jetzt bis zur Fertig-Uhrzeit: geplante
-  Ladefenster (lila), Spätstart (gestrichelt), fertig bis (grün), Strompreis
+  Ladefenster (lila), spätester Ladebeginn (gestrichelt), fertig bis (grün), Strompreis
   im Hintergrund (je dunkler, desto teurer), darunter Bedarf, Dauer und die
   Begründung des EMS
 - nächste Abfahrt mit Ziel-SoC und laufender Ladevorgang (kWh, Kosten, PV-Anteil)
