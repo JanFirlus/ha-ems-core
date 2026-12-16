@@ -307,6 +307,20 @@
           "description": "Optional, z. B. Ausflug"
         }
       }
+    },
+    "display_login": {
+      "name": "Display anmelden",
+      "description": "Für ESPHome-Displays: legt im EMS eine eigene Anmeldung mit demselben Zugang wie Home Assistant an und gibt EMS-Adresse und Refresh-Token zurück. Das Display holt seine Daten danach direkt beim EMS.",
+      "fields": {
+        "name": {
+          "name": "Name des Displays",
+          "description": "Steht im EMS unter Mein Konto → Angemeldete Apps"
+        },
+        "config_entry_id": {
+          "name": "EMS",
+          "description": "Nur bei mehr als einem EMS nötig"
+        }
+      }
     }
   }
 }

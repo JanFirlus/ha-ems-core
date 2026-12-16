@@ -1,0 +1,354 @@
+# EMS Core: Anmeldung über Home Assistant, Datenabruf direkt beim EMS.
+#
+# Ablauf
+#  1. Beim ersten Start (noch keine Anmeldung gespeichert) ruft das Display in
+#     Home Assistant die Aktion ems_core.display_login auf. HA legt im EMS mit
+#     dem dort hinterlegten EMS-Zugang eine eigene Anmeldung für dieses Display
+#     an und schickt EMS-Adresse + Refresh-Token zurück. Beides liegt danach im
+#     Flash, das Display braucht Home Assistant für den Betrieb nicht mehr.
+#  2. Mit dem Refresh-Token holt es sich alle 30 min ein Access-Token
+#     (POST /api/v1/auth/refresh) und fragt alle ${ems_poll_interval}
+#     GET /api/v1/integration/display ab.
+#  3. Lehnt das EMS die Anmeldung ab (im EMS widerrufen, Passwort geändert),
+#     wird sie gelöscht und neu bei Home Assistant angefragt.
+#
+# Voraussetzungen: Integration „EMS Core“ ab 0.9 in Home Assistant, ems-stack
+# mit /integration/display, und in HA unter ESPHome → Gerät → Konfigurieren
+# „Dem Gerät erlauben, Home-Assistant-Aktionen auszuführen“.
+
+substitutions:
+  # Name im EMS unter „Mein Konto → Angemeldete Apps“
+  ems_display_name: "EMS Display"
+  # leer = Adresse aus Home Assistant; sonst z. B. http://192.168.10.7:8090
+  ems_url: ""
+  ems_poll_interval: 10s
+
+api:
+  on_client_connected:
+    - script.execute: ems_login_via_ha
+
+http_request:
+  id: ems_http
+  timeout: 10s
+  # EMS hinter HTTPS mit eigenem Zertifikat (Reverse-Proxy) soll auch gehen
+  verify_ssl: false
+  useragent: esphome-ems-display
+  buffer_size_rx: 2048
+  max_concurrent_requests: 2
+
+globals:
+  # gespeichert (Flash): Adresse und Refresh-Sitzung aus Home Assistant
+  - id: ems_base
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 120
+    initial_value: '""'
+  - id: ems_refresh
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 120
+    initial_value: '""'
+  # nur im RAM
+  - id: ems_access
+    type: std::string
+    initial_value: '""'
+  - id: ems_auth_header
+    type: std::string
+    initial_value: '""'
+  - id: ems_access_until
+    type: uint32_t
+    initial_value: "0"
+  - id: ems_root
+    type: std::string
+    initial_value: '""'
+  - id: ems_body
+    type: std::string
+    initial_value: '""'
+  - id: ems_status
+    type: std::string
+    initial_value: '"Warte auf Home Assistant …"'
+  - id: ems_ok
+    type: bool
+    initial_value: "false"
+  - id: ems_login_pending
+    type: bool
+    initial_value: "false"
+  - id: ems_point_ids
+    type: std::vector<std::string>
+  - id: ems_point_paused
+    type: std::vector<bool>
+  - id: ems_mode_ids
+    type: std::vector<std::string>
+  - id: ems_can_control
+    type: bool
+    initial_value: "false"
+
+text_sensor:
+  - platform: template
+    id: ems_status_sensor
+    name: EMS Verbindung
+    icon: mdi:lan-connect
+    entity_category: diagnostic
+    lambda: return id(ems_status);
+    update_interval: 30s
+
+button:
+  - platform: template
+    name: EMS neu anmelden
+    icon: mdi:account-key
+    entity_category: config
+    on_press:
+      - lambda: |-
+          id(ems_refresh) = "";
+          id(ems_access) = "";
+          id(ems_access_until) = 0;
+      - script.execute: ems_login_via_ha
+
+script:
+  # Statuszeile setzen (UI liest id(ems_status))
+  - id: ems_set_status
+    parameters:
+      text: string
+      ok: bool
+    then:
+      - lambda: |-
+          id(ems_status) = text;
+          id(ems_ok) = ok;
+          ESP_LOGI("ems", "%s", text.c_str());
+      - script.execute: ems_render_status
+
+  # 1. Anmeldung bei Home Assistant abholen (nur ohne gespeicherte Sitzung)
+  - id: ems_login_via_ha
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: return !id(ems_refresh).empty() || id(ems_login_pending);
+          then:
+            - script.stop: ems_login_via_ha
+      - if:
+          condition:
+            not: api.connected
+          then:
+            - script.execute:
+                id: ems_set_status
+                text: "Warte auf Home Assistant …"
+                ok: false
+            - script.stop: ems_login_via_ha
+      - lambda: id(ems_login_pending) = true;
+      - script.execute:
+          id: ems_set_status
+          text: "Anmeldung über Home Assistant …"
+          ok: false
+      - homeassistant.action:
+          action: ems_core.display_login
+          data:
+            name: "${ems_display_name}"
+          capture_response: true
+          on_success:
+            - lambda: |-
+                id(ems_login_pending) = false;
+                JsonObjectConst r = response["response"];
+                std::string url = r["url"] | "";
+                std::string token = r["refresh_token"] | "";
+                if (token.empty()) {
+                  id(ems_set_status).execute("Antwort von Home Assistant ohne Anmeldung", false);
+                  return;
+                }
+                id(ems_base) = url;
+                id(ems_refresh) = token;
+                id(ems_access) = "";
+                id(ems_access_until) = 0;
+                id(ems_set_status).execute("Angemeldet, lade Daten …", false);
+                id(ems_poll).execute();
+          on_error:
+            - lambda: |-
+                id(ems_login_pending) = false;
+                ESP_LOGW("ems", "ems_core.display_login: %s", error.c_str());
+                std::string msg = "Home Assistant: " + error;
+                if (msg.size() > 110) msg = msg.substr(0, 107) + "...";
+                id(ems_set_status).execute(msg, false);
+
+  # 2. Abruf: bei Bedarf erst Access-Token erneuern, dann Momentaufnahme
+  - id: ems_poll
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: return id(ems_refresh).empty();
+          then:
+            - script.execute: ems_login_via_ha
+            - script.stop: ems_poll
+      - lambda: |-
+          // Substitution ems_url hat Vorrang vor der Adresse aus Home Assistant
+          std::string root = "${ems_url}";
+          if (root.empty()) root = id(ems_base);
+          while (!root.empty() && root.back() == '/') root.pop_back();
+          id(ems_root) = root;
+      - if:
+          condition:
+            lambda: return id(ems_access).empty() || (int32_t) (id(ems_access_until) - millis()) < 60000;
+          then:
+            - script.execute: ems_refresh_token
+          else:
+            - script.execute: ems_fetch
+
+  - id: ems_refresh_token
+    mode: single
+    then:
+      - http_request.post:
+          url: !lambda return id(ems_root) + "/api/v1/auth/refresh";
+          request_headers:
+            Content-Type: application/json
+          json: !lambda root["refresh_token"] = id(ems_refresh);
+          capture_response: true
+          max_response_buffer_size: 2kB
+          on_response:
+            then:
+              - lambda: |-
+                  int code = response->status_code;
+                  if (code == 200) {
+                    JsonDocument doc = json::parse_json(body);
+                    std::string tok = doc["access_token"] | "";
+                    uint32_t ttl = doc["expires_in"] | 1800;
+                    if (tok.empty()) { id(ems_set_status).execute("EMS: Antwort ohne Token", false); return; }
+                    id(ems_access) = tok;
+                    id(ems_auth_header) = "Bearer " + tok;
+                    id(ems_access_until) = millis() + ttl * 1000UL;
+                    id(ems_fetch).execute();
+                  } else if (code == 401) {
+                    // im EMS widerrufen oder abgelaufen: neu über Home Assistant
+                    id(ems_refresh) = "";
+                    id(ems_access) = "";
+                    id(ems_set_status).execute("Anmeldung im EMS widerrufen, frage Home Assistant …", false);
+                    id(ems_login_via_ha).execute();
+                  } else {
+                    id(ems_set_status).execute("EMS antwortet HTTP " + std::to_string(code), false);
+                  }
+          on_error:
+            - script.execute:
+                id: ems_set_status
+                text: "EMS nicht erreichbar"
+                ok: false
+
+  - id: ems_fetch
+    mode: single
+    then:
+      - http_request.get:
+          url: !lambda return id(ems_root) + "/api/v1/integration/display";
+          request_headers:
+            Authorization: !lambda return id(ems_auth_header).c_str();
+          capture_response: true
+          max_response_buffer_size: 16kB
+          on_response:
+            then:
+              - lambda: |-
+                  int code = response->status_code;
+                  if (code == 200) {
+                    id(ems_body) = body;
+                    id(ems_render).execute();
+                  } else if (code == 401) {
+                    id(ems_access) = "";   // nächster Abruf erneuert das Token
+                    id(ems_set_status).execute("Anmeldung abgelaufen, erneuere …", false);
+                  } else if (code == 404) {
+                    id(ems_set_status).execute("EMS zu alt für das Display - bitte EMS aktualisieren", false);
+                  } else {
+                    id(ems_set_status).execute("EMS antwortet HTTP " + std::to_string(code), false);
+                  }
+          on_error:
+            - script.execute:
+                id: ems_set_status
+                text: "EMS nicht erreichbar"
+                ok: false
+
+  # Befehle ans EMS (Lademodus: PATCH, Pause/Fortsetzen: POST). Rechte prüft das EMS.
+  - id: ems_patch
+    mode: queued
+    parameters:
+      path: string
+      payload: string
+    then:
+      - http_request.send:
+          method: PATCH
+          url: !lambda return id(ems_root) + path;
+          request_headers:
+            Authorization: !lambda return id(ems_auth_header).c_str();
+            Content-Type: application/json
+          body: !lambda return payload;
+          capture_response: true
+          max_response_buffer_size: 1kB
+          on_response:
+            then:
+              - script.execute:
+                  id: ems_command_done
+                  code: !lambda return response->status_code;
+                  answer: !lambda return body;
+          on_error:
+            - script.execute: ems_command_failed
+
+  - id: ems_post
+    mode: queued
+    parameters:
+      path: string
+      payload: string
+    then:
+      - http_request.post:
+          url: !lambda return id(ems_root) + path;
+          request_headers:
+            Authorization: !lambda return id(ems_auth_header).c_str();
+            Content-Type: application/json
+          body: !lambda return payload;
+          capture_response: true
+          max_response_buffer_size: 1kB
+          on_response:
+            then:
+              - script.execute:
+                  id: ems_command_done
+                  code: !lambda return response->status_code;
+                  answer: !lambda return body;
+          on_error:
+            - script.execute: ems_command_failed
+
+  - id: ems_command_done
+    mode: queued
+    parameters:
+      code: int
+      answer: string
+    then:
+      - lambda: |-
+          if (code >= 200 && code < 300) {
+            id(ems_set_status).execute("Übernommen", true);
+            return;
+          }
+          std::string detail;
+          JsonDocument doc = json::parse_json(answer);
+          if (doc["detail"].is<const char *>()) detail = doc["detail"].as<std::string>();
+          if (detail.empty()) detail = "HTTP " + std::to_string(code);
+          if (detail.size() > 100) detail = detail.substr(0, 97) + "...";
+          id(ems_set_status).execute("EMS lehnt ab: " + detail, false);
+      - delay: 1s
+      - script.execute: ems_poll
+
+  - id: ems_command_failed
+    then:
+      - script.execute:
+          id: ems_set_status
+          text: "Befehl nicht angekommen - EMS nicht erreichbar"
+          ok: false
+
+interval:
+  - interval: ${ems_poll_interval}
+    then:
+      - if:
+          condition:
+            wifi.connected:
+          then:
+            - script.execute: ems_poll
+  # ohne Anmeldung regelmäßig erneut bei Home Assistant fragen
+  - interval: 60s
+    then:
+      - if:
+          condition:
+            lambda: return id(ems_refresh).empty();
+          then:
+            - script.execute: ems_login_via_ha

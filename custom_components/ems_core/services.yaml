@@ -22,3 +22,15 @@ set_departure:
     label:
       selector:
         text:
+
+display_login:
+  fields:
+    name:
+      required: true
+      example: "EMS Display Flur"
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ems_core

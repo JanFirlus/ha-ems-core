@@ -1,0 +1,44 @@
+# EMS-Display mit Elecrow CrowPanel 5.0" (ESP32-S3, 800x480, Touch).
+#
+# Im ESPHome-Dashboard: Neues Gerät → diese Datei einfügen, WLAN-Daten und
+# API-Schlüssel in secrets.yaml. Die eigentliche Logik kommt als Paket aus
+# dem Repo ha-ems-core (Ordner esphome/packages). Anleitung: esphome/README.md
+substitutions:
+  name: ems-display
+  friendly_name: EMS Display
+  # so heißt das Display im EMS unter „Mein Konto → Angemeldete Apps“
+  ems_display_name: "EMS Display"
+  # leer lassen = EMS-Adresse aus Home Assistant übernehmen
+  ems_url: ""
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+packages:
+  ems_display:
+    url: https://github.com/JanFirlus/ha-ems-core
+    ref: main
+    refresh: 1d
+    files:
+      - esphome/packages/crowpanel-5.yaml
+      - esphome/packages/ems-core.yaml
+      - esphome/packages/ui-800x480.yaml
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "EMS-Display"
+
+captive_portal:
+
+logger:
+
+api:
+  # Pflicht: die EMS-Anmeldung geht über diese Verbindung
+  encryption:
+    key: !secret ems_display_api_key
+
+ota:
+  - platform: esphome

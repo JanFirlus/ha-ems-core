@@ -1,0 +1,98 @@
+# EMS-Display mit ESPHome
+
+Ein Touch-Display an der Wand, das zeigt, was die EMS-Weboberfläche zeigt:
+**Übersicht** (PV, Netz, Haus, Speicher, Laden, Wärmepumpe, Tagesbilanz,
+Strompreis), **Laden** (je Ladepunkt Status mit Begründung, Fahrzeug und
+Ladestand, Ladeplan, Lademodus wählen, Pausieren/Fortsetzen), **Heizung**,
+**Geräte** (Waschmaschine & Co. mit Startplanung) und **Preis** (Stundenbalken
+der nächsten 24 h).
+
+- Das Display holt seine Daten **direkt beim EMS** (alle 10 s), nicht über
+  Home Assistant.
+- Anmelden muss man es nicht: es übernimmt den **EMS-Zugang, mit dem Home
+  Assistant angemeldet ist**. Home Assistant legt dafür im EMS eine eigene
+  Anmeldung für das Display an. Sie steht im EMS unter „Mein Konto →
+  Angemeldete Apps“ mit dem Namen des Displays und lässt sich dort einzeln
+  widerrufen.
+- Das Display hat genau die Rechte dieses Zugangs: mit einem Admin-Zugang
+  lässt sich der Lademodus ändern, mit einem normalen Nutzer nur pausieren und
+  fortsetzen.
+- Läuft Home Assistant einmal nicht, zeigt das Display weiter an: die
+  Anmeldung liegt im Flash des Displays.
+
+## Hardware
+
+Getestete Vorlage: **Elecrow CrowPanel 5.0" HMI** (ESP32-S3-WROOM-1-N4R8,
+800×480, kapazitiver Touch GT911), mit oder ohne Acrylgehäuse. Strom über USB-C
+(5 V, 1 A reicht).
+
+Andere 800×480-Displays gehen, wenn man `packages/crowpanel-5.yaml` durch eine
+eigene Hardware-Datei ersetzt. Die EMS-Teile brauchen nur ein `display` mit der
+ID `main_display`, ein `touchscreen` mit der ID `touch` und ein Licht
+`display_backlight`.
+
+## Voraussetzungen
+
+- EMS (ems-stack) mit der Display-Schnittstelle (`/api/v1/integration/display`)
+- Home-Assistant-Integration **EMS Core ab 0.9**, eingerichtet
+- ESPHome ab 2025.10 (Add-on oder Docker)
+
+## Einrichten (Kurzform)
+
+1. ESPHome-Dashboard → **Neues Gerät** → Inhalt von
+   [`ems-display.yaml`](ems-display.yaml) übernehmen, `name` und
+   `ems_display_name` nach Wunsch anpassen.
+2. In `secrets.yaml`: `wifi_ssid`, `wifi_password`, `ems_display_api_key`
+   (Schlüssel z. B. mit `openssl rand -base64 32`).
+3. Display per USB-C anschließen, **Installieren → Mit diesem Computer
+   verbinden** (erstes Mal), danach geht jedes Update über WLAN.
+4. Home Assistant → Einstellungen → Geräte & Dienste → ESPHome: das Display
+   **hinzufügen**, dann beim Gerät **Konfigurieren** →
+   **„Dem Gerät erlauben, Home-Assistant-Aktionen auszuführen“** einschalten.
+5. Fertig: das Display meldet sich innerhalb einer Minute an und zeigt
+   „Verbunden“ in der Kopfzeile.
+
+## Wie die Anmeldung funktioniert
+
+1. Ohne gespeicherte Anmeldung ruft das Display in Home Assistant die Aktion
+   `ems_core.display_login` mit seinem Namen auf.
+2. Home Assistant bittet das EMS mit seinem eigenen Zugang um eine weitere
+   Anmeldung für dieses Gerät (`POST /api/v1/auth/me/app-sessions`). Ein
+   Passwort wird dabei nicht gebraucht und nirgends gespeichert.
+3. Home Assistant schickt EMS-Adresse und Refresh-Token über die
+   verschlüsselte ESPHome-Verbindung zurück. Das Display speichert beides und
+   holt sich damit selbst Zugriffstoken (`/api/v1/auth/refresh`).
+4. Wird die Anmeldung im EMS widerrufen (oder das Passwort des Zugangs
+   geändert), fragt das Display automatisch neu bei Home Assistant an. Meldet
+   sich ein Display mit demselben Namen erneut an, widerruft Home Assistant
+   dessen vorige Anmeldung.
+
+Der Knopf **„EMS neu anmelden“** am ESPHome-Gerät in Home Assistant erzwingt
+eine neue Anmeldung.
+
+## Einstellungen (substitutions)
+
+| Name | Standard | Bedeutung |
+|---|---|---|
+| `ems_display_name` | `EMS Display` | Name im EMS unter „Angemeldete Apps“; je Display eindeutig wählen |
+| `ems_url` | leer | Leer = Adresse aus Home Assistant. Setzen, wenn das Display das EMS unter einer anderen Adresse erreicht |
+| `ems_poll_interval` | `10s` | Abrufintervall |
+| `ems_dim_after` | `120s` | Dimmen nach so langer Zeit ohne Berührung |
+| `ems_dim_brightness` | `15%` | Helligkeit gedimmt |
+| `ems_brightness` | `100%` | Helligkeit nach Berührung |
+
+## Fehlersuche
+
+Die Kopfzeile des Displays und der Sensor **„EMS Verbindung“** in Home
+Assistant zeigen den Zustand:
+
+| Anzeige | Ursache / Abhilfe |
+|---|---|
+| Warte auf Home Assistant … | Display ist nicht in HA eingebunden oder die API-Verbindung fehlt |
+| Home Assistant: … not allowed … | Schritt 4 fehlt: Aktionen für das Gerät erlauben |
+| Home Assistant: … ems_core.display_login not found | Integration EMS Core älter als 0.9 |
+| Home Assistant: Dieses EMS kann noch keine Displays anmelden | EMS aktualisieren |
+| EMS nicht erreichbar | Die Adresse in der EMS-Core-Integration ist vom Display aus nicht erreichbar (z. B. `homeassistant.local`). IP-Adresse eintragen oder `ems_url` setzen |
+| EMS lehnt ab: … | Rechte des Zugangs reichen nicht (Lademodus braucht Admin) |
+
+Mehr im Log: ESPHome-Dashboard → Display → **Logs**, Einträge mit `[ems]`.

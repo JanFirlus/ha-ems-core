@@ -1,0 +1,66 @@
+# Hardware: Elecrow CrowPanel 5.0" HMI (ESP32-S3-WROOM-1-N4R8, 800x480 RGB, Touch GT911)
+# Pins laut https://devices.esphome.io/devices/elecrow-5inch-esp32-display/
+# Für ein anderes 800x480-Display nur diese Datei austauschen; die EMS-Teile
+# (ems-core.yaml, ui-800x480.yaml) erwarten lediglich display + touchscreen
+# und ein Licht mit der ID display_backlight.
+
+esp32:
+  variant: esp32s3
+  flash_size: 4MB
+  cpu_frequency: 240MHZ
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DATA_CACHE_64KB: y
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: y
+      CONFIG_SPIRAM_RODATA: y
+
+# GPIO19/20 sind der Touch-Bus: Log über UART0 statt USB-JTAG
+logger:
+  hardware_uart: UART0
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+output:
+  - platform: ledc
+    pin: GPIO2
+    frequency: 1220
+    id: backlight_pwm
+
+light:
+  - platform: monochromatic
+    output: backlight_pwm
+    name: Hintergrundbeleuchtung
+    id: display_backlight
+    restore_mode: ALWAYS_ON
+    default_transition_length: 300ms
+
+i2c:
+  sda: GPIO19
+  scl: GPIO20
+
+touchscreen:
+  - platform: gt911
+    id: touch
+
+display:
+  - platform: rpi_dpi_rgb
+    id: main_display
+    color_order: RGB
+    invert_colors: true
+    update_interval: never
+    auto_clear_enabled: false
+    dimensions:
+      width: 800
+      height: 480
+    de_pin: GPIO40
+    hsync_pin: GPIO39
+    vsync_pin: GPIO41
+    pclk_pin: GPIO0
+    pclk_frequency: 12MHz
+    data_pins:
+      red: [45, 48, 47, 21, 14]
+      green: [5, 6, 7, 15, 16, 4]
+      blue: [8, 3, 46, 9, 1]

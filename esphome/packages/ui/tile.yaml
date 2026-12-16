@@ -1,0 +1,23 @@
+# Kachel der Übersicht (Energiefluss). vars: key, title, color
+obj:
+  id: ems_tile_${key}
+  styles: ems_card
+  width: 31%
+  height: 47%
+  widgets:
+    - label:
+        text: "${title}"
+        text_color: ems_c_muted
+        align: TOP_LEFT
+    - label:
+        id: ems_${key}_value
+        text: "–"
+        text_font: ems_font_big
+        text_color: ${color}
+        align: LEFT_MID
+        y: 6
+    - label:
+        id: ems_${key}_sub
+        text: ""
+        text_color: ems_c_muted
+        align: BOTTOM_LEFT
