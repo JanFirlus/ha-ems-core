@@ -29,7 +29,7 @@ const COLORS = {
 };
 const PLAN_SOURCES = { departure: "Abfahrt", cheap: "Günstig laden", octopus: "Stromanbieter" };
 const VIA = { octopus: "Stromanbieter lädt", tariff: "günstige Stunden", ems: "EMS lädt" };
-const SOC_SOURCES = { api: "aus dem Auto", octopus: "vom Stromanbieter" };
+const SOC_SOURCES = { api: "aus dem Auto", ha: "aus Home Assistant", octopus: "vom Stromanbieter" };
 
 // --- Formatierung ------------------------------------------------------------
 
