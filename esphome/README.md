@@ -45,14 +45,30 @@ ID `main_display`, ein `touchscreen` mit der ID `touch` und ein Licht
 - EMS (ems-stack) mit der Display-Schnittstelle (`/api/v1/integration/display`)
 - Home-Assistant-Integration **EMS Core ab 0.9**, eingerichtet
 - ESPHome ab 2025.10 (Add-on oder Docker)
+- Internetzugang beim Kompilieren: die Pakete kommen von GitHub, für die
+  Sprachsteuerung auch das Wake-Word-Modell
 
 ## Einrichten (Kurzform)
 
 1. ESPHome-Dashboard → **Neues Gerät** → Inhalt von
    [`ems-display.yaml`](ems-display.yaml) übernehmen, `name` und
    `ems_display_name` nach Wunsch anpassen.
-2. In `secrets.yaml`: `wifi_ssid`, `wifi_password`, `ems_display_api_key`
-   (Schlüssel z. B. mit `openssl rand -base64 32`).
+2. Im ESPHome-Dashboard oben rechts **Secrets** öffnen und diese drei
+   Einträge ergänzen (fehlt einer, bricht das Kompilieren mit
+   `Secret '…' not defined` ab):
+
+   ```yaml
+   wifi_ssid: "Name deines WLANs"
+   wifi_password: "WLAN-Passwort"
+   ems_display_api_key: "…"
+   ```
+
+   `ems_display_api_key` ist der Schlüssel für die verschlüsselte Verbindung
+   zu Home Assistant: 32 Byte Base64, also 44 Zeichen mit `=` am Ende. Erzeugen
+   mit `openssl rand -base64 32`, oder den Schlüssel übernehmen, den das
+   Dashboard beim Anlegen eines neuen Geräts unter `api: encryption: key:`
+   vorschlägt. Home Assistant fragt ihn beim Hinzufügen des Geräts (Schritt 4)
+   einmal ab.
 3. Display per USB-C anschließen, **Installieren → Mit diesem Computer
    verbinden** (erstes Mal), danach geht jedes Update über WLAN.
 4. Home Assistant → Einstellungen → Geräte & Dienste → ESPHome: das Display
@@ -137,5 +153,13 @@ Assistant zeigen den Zustand:
 | Home Assistant: Dieses EMS kann noch keine Displays anmelden | EMS aktualisieren |
 | EMS nicht erreichbar | Die Adresse in der EMS-Core-Integration ist vom Display aus nicht erreichbar (z. B. `homeassistant.local`). IP-Adresse eintragen oder `ems_url` setzen |
 | EMS lehnt ab: … | Rechte des Zugangs reichen nicht (Lademodus braucht Admin) |
+
+Fehler beim Kompilieren:
+
+| Meldung | Abhilfe |
+|---|---|
+| `Secret 'ems_display_api_key' not defined` (oder `wifi_ssid`, `wifi_password`) | Eintrag in `secrets.yaml` fehlt, siehe Schritt 2 |
+| `Invalid key format, please check it's using base64` | `ems_display_api_key` ist kein 32-Byte-Base64-Schlüssel, neu erzeugen |
+| Paket/Datei von GitHub nicht ladbar | ESPHome braucht beim Kompilieren Internet |
 
 Mehr im Log: ESPHome-Dashboard → Display → **Logs**, Einträge mit `[ems]`.

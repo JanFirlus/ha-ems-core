@@ -5,6 +5,19 @@
 # Im ESPHome-Dashboard: Neues Gerät → diese Datei einfügen, WLAN-Daten und
 # API-Schlüssel in secrets.yaml. Die eigentliche Logik kommt als Paket aus
 # dem Repo ha-ems-core (Ordner esphome/packages). Anleitung: esphome/README.md
+#
+# Voraussetzung: drei Einträge in der secrets.yaml des ESPHome-Dashboards
+# (oben rechts „Secrets“), sonst bricht das Kompilieren mit
+# „Secret '…' not defined“ ab:
+#
+#   wifi_ssid: "Name deines WLANs"
+#   wifi_password: "WLAN-Passwort"
+#   ems_display_api_key: "…"   # 32 Byte Base64, siehe unten
+#
+# Den API-Schlüssel erzeugt z. B. `openssl rand -base64 32`, oder du
+# übernimmst den Schlüssel, den das Dashboard beim Anlegen eines neuen Geräts
+# unter api: → encryption: → key: einträgt. Er muss genau 44 Zeichen lang
+# sein und auf „=“ enden. Home Assistant fragt ihn beim Hinzufügen ab.
 substitutions:
   name: ems-display
   friendly_name: EMS Display
