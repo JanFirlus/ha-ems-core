@@ -1,4 +1,6 @@
 # EMS-Display mit Elecrow CrowPanel 5.0" (ESP32-S3, 800x480, Touch).
+# CrowPanel Advance 5.0" (IPS, „KI-Sprachinteraktion“, V1.2/V1.3): unten
+# crowpanel-5.yaml durch crowpanel-advance-5.yaml ersetzen.
 #
 # Im ESPHome-Dashboard: Neues Gerät → diese Datei einfügen, WLAN-Daten und
 # API-Schlüssel in secrets.yaml. Die eigentliche Logik kommt als Paket aus

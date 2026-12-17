@@ -22,9 +22,18 @@ der nächsten 24 h).
 
 ## Hardware
 
-Getestete Vorlage: **Elecrow CrowPanel 5.0" HMI** (ESP32-S3-WROOM-1-N4R8,
-800×480, kapazitiver Touch GT911), mit oder ohne Acrylgehäuse. Strom über USB-C
-(5 V, 1 A reicht).
+Zwei Elecrow-Displays haben eine fertige Hardware-Datei, beide 800×480 mit
+Touch GT911, mit oder ohne Acrylgehäuse, Strom über USB-C:
+
+| Display | Datei in `ems-display.yaml` |
+|---|---|
+| **CrowPanel 5.0" HMI** (rote Platine, ESP32-S3 N4R8, TN) | `esphome/packages/crowpanel-5.yaml` |
+| **CrowPanel Advance 5.0" HMI AI Display** (IPS, Mikrofon + Lautsprecher, „KI-Sprachinteraktion“, ESP32-S3 N16R8), Hardware-Version **V1.2/V1.3** | `esphome/packages/crowpanel-advance-5.yaml` |
+
+Beim Advance steuert ein kleiner Hilfs-Controller (I2C 0x30) Helligkeit und
+Touch-Reset; die Datei übernimmt das. Die Version steht auf der Platinen-
+Rückseite. V1.0/V1.1 regeln die Helligkeit anders und werden nicht
+unterstützt. Mikrofon und Lautsprecher nutzt die Vorlage (noch) nicht.
 
 Andere 800×480-Displays gehen, wenn man `packages/crowpanel-5.yaml` durch eine
 eigene Hardware-Datei ersetzt. Die EMS-Teile brauchen nur ein `display` mit der
