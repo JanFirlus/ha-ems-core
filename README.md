@@ -167,6 +167,15 @@ Angemeldete Apps“ und lässt sich dort einzeln widerrufen. Dafür muss in Home
 Assistant beim ESPHome-Gerät „Aktionen ausführen“ erlaubt sein. Anleitung:
 [esphome/README.md](esphome/README.md).
 
+### Sprachbefehle (Assist)
+
+Ab 0.10 versteht Home Assistant Assist deutsche EMS-Befehle, im Chat der App
+oder über einen Sprach-Satelliten wie das CrowPanel Advance: „Ladeziel auf 80
+Prozent“, „Lademodus auf Nur PV“, „Laden pausieren“/„fortsetzen“, „Wie voll ist
+das Auto?“, „Was macht die Wallbox?“, „Wie viel Sonne haben wir?“, „Was kostet
+der Strom?“. Das Ladeziel ändert den Ziel-SoC der nächsten Abfahrt, ohne
+Abfahrt das Ladelimit im Auto. Rechte wie bei jeder anderen Vorgabe.
+
 ## Stromfluss-Karte
 
 Die Integration bringt eine eigene Lovelace-Karte mit, die zeigt, was das
