@@ -1,0 +1,187 @@
+# Sprachsteuerung für das CrowPanel Advance 5.0" (V1.2/V1.3) über Home Assistant Assist.
+#
+# - Wake-Word läuft auf dem Display (micro_wake_word), Spracherkennung und
+#   Antwort macht die Assist-Pipeline in Home Assistant (lokal z. B. mit
+#   Whisper + Piper). Die EMS-Befehle („Ladeziel auf 80 Prozent“, „Lademodus
+#   auf Nur PV“, „Laden pausieren“, „Wie voll ist das Auto?“) bringt die
+#   Integration EMS Core ab 0.10 mit.
+# - Mikrofon: PDM an GPIO19 (Takt) / GPIO20 (Daten). Lautsprecher: I2S an
+#   GPIO5 (BCLK) / GPIO6 (LRCLK) / GPIO4 (Daten), Verstärker schaltet der
+#   Hilfs-Controller (I2C 0x30: 2 = Mikrofon-Pfad, 248 = Verstärker an, 249 = aus).
+#   Dafür muss der DIP-Schalter der Platine auf „MIC & SPK“ stehen (S1/S0 = 00).
+# - Erst mit crowpanel-advance-5.yaml und ui-800x480.yaml zusammen nutzen.
+
+substitutions:
+  # okay_nabu, hey_jarvis, hey_mycroft oder alexa (deutsche Modelle gibt es nicht)
+  ems_wake_word: okay_nabu
+  ems_volume: "2.0"
+
+esphome:
+  on_boot:
+    - priority: -100
+      then:
+        - lambda: |-
+            uint8_t cmd[1] = {2};       // Mikrofon-Pfad
+            id(bus_a).write(0x30, cmd, 1);
+            cmd[0] = 249;               // Verstärker aus, bis Assist spricht
+            id(bus_a).write(0x30, cmd, 1);
+
+i2s_audio:
+  - id: i2s_mic
+    i2s_lrclk_pin: GPIO19
+  - id: i2s_spk
+    i2s_lrclk_pin: GPIO6
+    i2s_bclk_pin: GPIO5
+
+microphone:
+  - platform: i2s_audio
+    id: ems_mic
+    i2s_audio_id: i2s_mic
+    adc_type: external
+    pdm: true
+    i2s_din_pin: GPIO20
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: left
+
+speaker:
+  - platform: i2s_audio
+    id: ems_speaker
+    i2s_audio_id: i2s_spk
+    dac_type: external
+    i2s_dout_pin: GPIO4
+    channel: mono
+    sample_rate: 16000
+    bits_per_sample: 16bit
+
+micro_wake_word:
+  id: ems_mww
+  microphone:
+    microphone: ems_mic
+    gain_factor: 4
+  models:
+    - model: ${ems_wake_word}
+  on_wake_word_detected:
+    - voice_assistant.start:
+        wake_word: !lambda return wake_word;
+
+voice_assistant:
+  id: ems_va
+  microphone:
+    microphone: ems_mic
+    gain_factor: 4
+  speaker: ems_speaker
+  micro_wake_word: ems_mww
+  noise_suppression_level: 2
+  auto_gain: 31dBFS
+  volume_multiplier: ${ems_volume}
+  on_client_connected:
+    - if:
+        condition:
+          switch.is_on: ems_voice_enabled
+        then:
+          - micro_wake_word.start:
+  on_client_disconnected:
+    - voice_assistant.stop:
+    - micro_wake_word.stop:
+  on_listening:
+    - script.execute:
+        id: ems_voice_show
+        title: "Ich höre …"
+        text: ""
+  on_stt_end:
+    - script.execute:
+        id: ems_voice_show
+        title: "Verstanden"
+        text: !lambda return x;
+  on_tts_start:
+    - lambda: |-
+        uint8_t cmd[1] = {248};         // Verstärker an
+        id(bus_a).write(0x30, cmd, 1);
+    - script.execute:
+        id: ems_voice_show
+        title: "Antwort"
+        text: !lambda return x;
+  on_error:
+    - script.execute:
+        id: ems_voice_show
+        title: "Sprachsteuerung"
+        text: !lambda return message;
+  on_end:
+    - delay: 4s
+    - lvgl.widget.hide: ems_voice_box
+  on_idle:
+    - lambda: |-
+        uint8_t cmd[1] = {249};         // Verstärker aus
+        id(bus_a).write(0x30, cmd, 1);
+    - if:
+        condition:
+          and:
+            - switch.is_on: ems_voice_enabled
+            - not: voice_assistant.is_running
+        then:
+          - micro_wake_word.start:
+
+switch:
+  - platform: template
+    id: ems_voice_enabled
+    name: Sprachsteuerung
+    icon: mdi:microphone
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_on:
+      - micro_wake_word.start:
+    on_turn_off:
+      - voice_assistant.stop:
+      - micro_wake_word.stop:
+
+script:
+  - id: ems_voice_show
+    parameters:
+      title: string
+      text: string
+    then:
+      - light.turn_on:
+          id: display_backlight
+          brightness: ${ems_brightness}
+      - lvgl.label.update:
+          id: ems_voice_title
+          text: !lambda return title;
+      - lvgl.label.update:
+          id: ems_voice_text
+          text: !lambda return text;
+      - lvgl.widget.show: ems_voice_box
+
+# Einblendung oben auf jeder Seite, Tippen schließt sie
+lvgl:
+  top_layer:
+    widgets:
+      - obj:
+          id: ems_voice_box
+          hidden: true
+          width: 640
+          height: SIZE_CONTENT
+          align: TOP_MID
+          y: 60
+          bg_color: ems_c_surface2
+          border_color: ems_c_accent
+          border_width: 2
+          radius: 12
+          pad_all: 14
+          layout:
+            type: FLEX
+            flex_flow: COLUMN
+            pad_row: 6
+          on_click:
+            - lvgl.widget.hide: ems_voice_box
+          widgets:
+            - label:
+                id: ems_voice_title
+                text: ""
+                text_font: ems_font_title
+                text_color: ems_c_accent
+            - label:
+                id: ems_voice_text
+                width: 100%
+                long_mode: WRAP
+                text: ""
