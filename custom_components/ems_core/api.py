@@ -226,6 +226,10 @@ class EMSApiClient:
     async def update_departure(self, departure_id: str, payload: dict[str, Any]) -> None:
         await self._request("PUT", f"/api/v1/departures/{departure_id}", payload)
 
+    async def set_vehicle_target_soc(self, vehicle_id: str, percent: int) -> None:
+        """Ladelimit im Auto (nur mit Hersteller-Zugang im EMS, Stufen laut car_target_soc_options)."""
+        await self._request("PUT", f"/api/v1/vehicles/{vehicle_id}/target-soc", {"target_soc_percent": int(percent)})
+
     async def start_14a_test(self, minutes: int = 30, limit_w: float | None = None) -> None:
         """§14a-Test-Begrenzung im EMS (nur verschärfend, läuft ab; ems-stack ab /api/v1/grid14a)."""
         payload: dict[str, Any] = {"mode": "manual", "minutes": minutes}

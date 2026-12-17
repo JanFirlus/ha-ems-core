@@ -47,6 +47,7 @@ from .const import (
 )
 from .coordinator import EMSCoreCoordinator
 from .display import async_setup_display_login
+from .voice import async_setup_voice
 from .entity import send_to_ems
 from .flow_card import async_setup_flow_card
 
@@ -82,6 +83,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     hass.services.async_register(DOMAIN, SERVICE_SET_DEPARTURE, _set_departure, schema=SET_DEPARTURE_SCHEMA)
     await async_setup_display_login(hass)
+    async_setup_voice(hass)
     await async_setup_flow_card(hass)
     return True
 

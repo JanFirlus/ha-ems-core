@@ -33,7 +33,7 @@ Touch GT911, mit oder ohne Acrylgehäuse, Strom über USB-C:
 Beim Advance steuert ein kleiner Hilfs-Controller (I2C 0x30) Helligkeit und
 Touch-Reset; die Datei übernimmt das. Die Version steht auf der Platinen-
 Rückseite. V1.0/V1.1 regeln die Helligkeit anders und werden nicht
-unterstützt. Mikrofon und Lautsprecher nutzt die Vorlage (noch) nicht.
+unterstützt. Mikrofon und Lautsprecher nutzt die Vorlage `ems-display-advance.yaml` für die Sprachsteuerung (siehe unten).
 
 Andere 800×480-Displays gehen, wenn man `packages/crowpanel-5.yaml` durch eine
 eigene Hardware-Datei ersetzt. Die EMS-Teile brauchen nur ein `display` mit der
@@ -78,6 +78,40 @@ ID `main_display`, ein `touchscreen` mit der ID `touch` und ein Licht
 
 Der Knopf **„EMS neu anmelden“** am ESPHome-Gerät in Home Assistant erzwingt
 eine neue Anmeldung.
+
+## Sprachsteuerung (CrowPanel Advance)
+
+Das Advance-Board hat Mikrofon und Lautsprecher. Mit der Vorlage
+[`ems-display-advance.yaml`](ems-display-advance.yaml) wird das Display zum
+Sprach-Satelliten von **Home Assistant Assist**: Wake-Word sagen („Okay Nabu“),
+dann z. B.
+
+| Sagen | Was passiert |
+|---|---|
+| „Ladeziel auf 80 Prozent“, „Lade den Elroq auf 90 Prozent“ | Ziel-SoC der nächsten Abfahrt im EMS; ohne Abfahrt das Ladelimit im Auto (Hersteller-Zugang, Stufen des Autos) |
+| „Lademodus auf Nur PV“, „Lademodus Garage auf Sofort“ | Lademodus (Admin-Zugang nötig) |
+| „Laden pausieren“, „Laden fortsetzen“ | Pause bis zum Abstecken bzw. weiter |
+| „Wie voll ist das Auto?“, „Was macht die Wallbox?“ | Ladestand, Reichweite, Ladestatus mit Begründung |
+| „Wie viel Sonne haben wir?“, „Was kostet der Strom?“ | PV, Hausverbrauch, Netz, Speicher; Preis und günstigste Stunde |
+
+Fahrzeug oder Ladepunkt muss man nur nennen, wenn es mehrere gibt und nicht
+klar ist, welches gemeint ist (sonst das angesteckte). Was verstanden wurde und
+die Antwort blendet das Display oben ein. Am ESPHome-Gerät in HA schaltet der
+Schalter **„Sprachsteuerung“** das Wake-Word aus und an.
+
+Einrichten:
+
+1. DIP-Schalter auf der Platine auf **„MIC & SPK“** (S1/S0 = 00).
+2. Home Assistant: Einstellungen → Sprachassistenten → Assistent mit Sprache
+   **Deutsch** anlegen, lokal z. B. mit den Add-ons **Whisper** (Sprache zu
+   Text) und **Piper** (Text zu Sprache, Stimme z. B. „thorsten“).
+3. Display mit `ems-display-advance.yaml` flashen, in HA beim Gerät den
+   Assistenten aus Schritt 2 wählen.
+
+Die Sätze bringt die Integration **EMS Core ab 0.10** mit, sie gehen auch im
+Assist-Chat der HA-App. Alles läuft wie jede andere Vorgabe über die EMS-API
+mit den Rechten des HA-Zugangs. Wake-Words gibt es nur auf Englisch
+(`okay_nabu`, `hey_jarvis`, `hey_mycroft`, `alexa`, Substitution `ems_wake_word`).
 
 ## Einstellungen (substitutions)
 
