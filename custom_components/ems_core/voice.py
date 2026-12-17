@@ -414,20 +414,45 @@ async def run(hass: HomeAssistant, kind: str, slots: dict[str, str]) -> str:
 # --- Anmelden beim Assist-Agenten ------------------------------------------------------------
 
 
+def _make_callback(hass: HomeAssistant, kind: str):
+    async def _callback(user_input, result) -> str:
+        slots = {name: clean(str(entity.value or entity.text or ""))
+                 for name, entity in (getattr(result, "entities", None) or {}).items()}
+        _LOGGER.debug("Sprachbefehl %s: %r -> %s", kind, getattr(user_input, "text", ""), slots)
+        return await run(hass, kind, slots)
+
+    return _callback
+
+
+def _register_one(manager: Any, sentences: list[str], trigger_callback) -> None:
+    """Satzgruppe anmelden, passend zur HA-Version.
+
+    Bis HA 2026.x: register_trigger(TriggerDetails(sentences, callback)).
+    Neuere Versionen: register_trigger(sentences=..., trigger_callback=...).
+    """
+    try:
+        from homeassistant.components.conversation.trigger import TriggerDetails
+    except ImportError:
+        TriggerDetails = None  # noqa: N806
+    if TriggerDetails is not None:
+        manager.register_trigger(TriggerDetails(sentences=sentences, callback=trigger_callback))
+    else:
+        manager.register_trigger(sentences=sentences, trigger_callback=trigger_callback)
+
+
 def _register(hass: HomeAssistant) -> None:
-    from homeassistant.components.conversation.agent_manager import get_agent_manager
-    from homeassistant.components.conversation.trigger import TriggerDetails
+    """Sätze anmelden. Ein Fehler hier darf die Integration nie aufhalten."""
+    try:
+        from homeassistant.components.conversation.agent_manager import get_agent_manager
 
-    manager = get_agent_manager(hass)
-    for kind, sentences in SENTENCES.items():
-
-        async def _callback(user_input, result, kind: str = kind) -> str:
-            slots = {name: clean(str(entity.value or entity.text or ""))
-                     for name, entity in (result.entities or {}).items()}
-            _LOGGER.debug("Sprachbefehl %s: %r -> %s", kind, user_input.text, slots)
-            return await run(hass, kind, slots)
-
-        manager.register_trigger(TriggerDetails(sentences=sentences, callback=_callback))
+        manager = get_agent_manager(hass)
+        for kind, sentences in SENTENCES.items():
+            _register_one(manager, sentences, _make_callback(hass, kind))
+    except Exception:  # noqa: BLE001 - Sprache ist Zusatz, EMS Core muss trotzdem laden
+        _LOGGER.warning(
+            "EMS-Sprachbefehle konnten nicht bei Assist angemeldet werden; "
+            "der Rest von EMS Core läuft normal", exc_info=True)
+        return
     _LOGGER.debug("EMS-Sprachbefehle bei Assist angemeldet")
 
 

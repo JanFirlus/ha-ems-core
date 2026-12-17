@@ -83,7 +83,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     hass.services.async_register(DOMAIN, SERVICE_SET_DEPARTURE, _set_departure, schema=SET_DEPARTURE_SCHEMA)
     await async_setup_display_login(hass)
-    async_setup_voice(hass)
+    try:
+        async_setup_voice(hass)
+    except Exception:  # noqa: BLE001 - Sprachbefehle sind optional
+        _LOGGER.warning("EMS-Sprachbefehle nicht verfügbar", exc_info=True)
     await async_setup_flow_card(hass)
     return True
 
