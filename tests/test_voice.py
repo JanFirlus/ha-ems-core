@@ -8,6 +8,7 @@ from homeassistant.components import conversation
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.setup import async_setup_component
 
+from custom_components.ems_core import voice
 from custom_components.ems_core.voice import clean, match_mode, parse_percent
 from tests.state_fixture import STATE, state
 from tests.test_charging import HOST, _mock_ems, _setup
@@ -102,3 +103,46 @@ async def test_questions(hass: HomeAssistant, ems):
     assert (await _say(hass, "Was macht die Wallbox")).startswith("Lädt, Nur PV")
     assert (await _say(hass, "Wie viel Sonne haben wir gerade")).startswith("Die PV liefert 1,2 Kilowatt")
     assert "Cent pro Kilowattstunde" in await _say(hass, "Was kostet der Strom")
+
+
+class _NewManager:
+    """register_trigger wie in HA ab 2027 (ohne TriggerDetails)."""
+
+    def __init__(self):
+        self.calls = []
+
+    def register_trigger(self, sentences, trigger_callback):
+        self.calls.append((sentences, trigger_callback))
+        return lambda: None
+
+
+async def test_register_new_api_without_trigger_details(hass: HomeAssistant, monkeypatch):
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name == "homeassistant.components.conversation.trigger" and fromlist and "TriggerDetails" in fromlist:
+            raise ImportError("cannot import name 'TriggerDetails'")
+        return real_import(name, globals, locals, fromlist, level)
+
+    manager = _NewManager()
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    monkeypatch.setattr(
+        "homeassistant.components.conversation.agent_manager.get_agent_manager", lambda h: manager)
+    voice._register(hass)
+    assert len(manager.calls) == len(voice.SENTENCES)
+    sentences, cb = manager.calls[0]
+    assert sentences == next(iter(voice.SENTENCES.values()))
+    assert callable(cb)
+
+
+async def test_register_failure_does_not_raise(hass: HomeAssistant, monkeypatch, caplog):
+    class Broken:
+        def register_trigger(self, *args, **kwargs):
+            raise TypeError("neue API")
+
+    monkeypatch.setattr(
+        "homeassistant.components.conversation.agent_manager.get_agent_manager", lambda h: Broken())
+    voice._register(hass)  # darf nicht werfen
+    assert "konnten nicht bei Assist angemeldet werden" in caplog.text
