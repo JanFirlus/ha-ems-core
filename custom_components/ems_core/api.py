@@ -236,6 +236,18 @@ class EMSApiClient:
     async def stop_14a_test(self) -> None:
         await self._request("DELETE", "/api/v1/grid14a/test")
 
+    @property
+    def base_url(self) -> str:
+        return self._base_url
+
+    async def create_app_session(self, device_name: str) -> dict[str, Any]:
+        """Eigene Anmeldung für ein weiteres Gerät desselben Kontos (z. B. ESPHome-Display),
+        ohne Passwort. ems-stack ab /auth/me/app-sessions (POST), sonst EMSRejected 404/405."""
+        return await self._request("POST", "/api/v1/auth/me/app-sessions", {"device_name": device_name})
+
+    async def revoke_app_session(self, session_id: str) -> None:
+        await self._request("DELETE", f"/api/v1/auth/me/app-sessions/{session_id}")
+
     async def get_charging_summary(self) -> dict:
         """Energie/Kosten je Ladepunkt und Fahrzeug (EMS ab ems-stack mit /vehicles/summary)."""
         return await self._get("/api/v1/vehicles/summary")

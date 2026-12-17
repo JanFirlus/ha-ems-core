@@ -304,6 +304,20 @@
           "description": "Optional note, e.g. trip"
         }
       }
+    },
+    "display_login": {
+      "name": "Display login",
+      "description": "For ESPHome displays: creates a separate EMS login for the same account Home Assistant uses and returns the EMS address and a refresh token. The display then fetches its data directly from the EMS.",
+      "fields": {
+        "name": {
+          "name": "Display name",
+          "description": "Shown in the EMS under My account → Signed-in apps"
+        },
+        "config_entry_id": {
+          "name": "EMS",
+          "description": "Only needed with more than one EMS"
+        }
+      }
     }
   }
 }

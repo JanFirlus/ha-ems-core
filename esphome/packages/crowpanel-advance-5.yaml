@@ -1,0 +1,96 @@
+# Hardware: Elecrow CrowPanel Advance 5.0" HMI AI Display (ESP32-S3-WROOM-1-N16R8,
+# 800x480 IPS, Touch GT911, Mikrofon + Lautsprecher), Hardware-Version V1.2/V1.3.
+# Werte aus Elecrows eigenem ESPHome-/Arduino-Beispiel (Repo
+# Elecrow-RD/CrowPanel-Advance-5-HMI-ESP32-S3-AI-Powered-IPS-Touch-Screen-800x480,
+# example/V1.2_and_V1.3).
+#
+# Anders als beim einfachen CrowPanel 5.0 hängen Hintergrundbeleuchtung und
+# Touch-Reset an einem kleinen Hilfs-Mikrocontroller (STC8H, I2C-Adresse 0x30):
+#   0..245 = Helligkeit (0 hell, 245 aus), 250 = Touch aktivieren.
+# V1.0/V1.1 (Backlight über PCA9557 bzw. Werte 0x05..0x10) werden nicht unterstützt.
+
+esphome:
+  on_boot:
+    # nach dem I2C-Bus, vor dem Touch-Treiber: Touch über den STC8 aktivieren
+    # und GT911 per INT-Pin auf Adresse 0x5D bringen (wie Elecrows Beispiel)
+    priority: 900
+    then:
+      - lambda: |-
+          uint8_t on[1] = {250};
+          id(bus_a).write(0x30, on, 1);
+          gpio_set_direction(GPIO_NUM_1, GPIO_MODE_OUTPUT);
+          gpio_set_level(GPIO_NUM_1, 0);
+          delay(120);
+          gpio_set_direction(GPIO_NUM_1, GPIO_MODE_INPUT);
+          delay(100);
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  cpu_frequency: 240MHZ
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DATA_CACHE_64KB: y
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: y
+      CONFIG_SPIRAM_RODATA: y
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+i2c:
+  id: bus_a
+  sda: GPIO15
+  scl: GPIO16
+  frequency: 400kHz
+
+# Hintergrundbeleuchtung über den STC8: 100 % -> 0, aus -> 245
+output:
+  - platform: template
+    id: backlight_stc8
+    type: float
+    write_action:
+      - lambda: |-
+          uint8_t v[1] = {(uint8_t) (state <= 0.0f ? 245 : 244 - (int) (state * 244.0f))};
+          id(bus_a).write(0x30, v, 1);
+
+light:
+  - platform: monochromatic
+    output: backlight_stc8
+    name: Hintergrundbeleuchtung
+    id: display_backlight
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+
+touchscreen:
+  - platform: gt911
+    id: touch
+    i2c_id: bus_a
+    address: 0x5D
+
+display:
+  - platform: rpi_dpi_rgb
+    id: main_display
+    color_order: RGB
+    invert_colors: true
+    update_interval: never
+    auto_clear_enabled: false
+    dimensions:
+      width: 800
+      height: 480
+    de_pin: GPIO42
+    hsync_pin: GPIO40
+    vsync_pin: GPIO41
+    pclk_pin: GPIO39
+    pclk_frequency: 20MHz
+    hsync_pulse_width: 4
+    hsync_front_porch: 8
+    hsync_back_porch: 8
+    vsync_pulse_width: 4
+    vsync_front_porch: 8
+    vsync_back_porch: 8
+    data_pins:
+      red: [7, 17, 18, 3, 46]
+      green: [9, 10, 11, 12, 13, 14]
+      blue: [21, 47, 48, 45, 38]

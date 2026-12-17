@@ -1,0 +1,94 @@
+# Karte für Ladepunkt Nr. ${i} (0-3). Wird von ui-800x480.yaml per !include mit vars eingebunden.
+obj:
+  id: ems_pt${i}
+  styles: ems_card
+  width: 100%
+  height: SIZE_CONTENT
+  hidden: true
+  layout:
+    type: FLEX
+    flex_flow: COLUMN
+    pad_row: 6
+  widgets:
+    - obj:
+        styles: ems_row
+        widgets:
+          - label:
+              id: ems_pt${i}_name
+              text_font: ems_font_title
+              text: ""
+              align: LEFT_MID
+          - label:
+              id: ems_pt${i}_power
+              text_font: ems_font_title
+              text_color: ems_c_loadpoint
+              text: ""
+              align: RIGHT_MID
+    - obj:
+        styles: ems_row
+        widgets:
+          - label:
+              id: ems_pt${i}_vehicle
+              text_color: ems_c_muted
+              text: ""
+              align: LEFT_MID
+          - bar:
+              id: ems_pt${i}_soc
+              width: 220
+              height: 14
+              min_value: 0
+              max_value: 100
+              value: 0
+              align: RIGHT_MID
+              bg_color: ems_c_surface2
+              indicator:
+                bg_color: ems_c_battery
+    - label:
+        id: ems_pt${i}_text
+        width: 100%
+        long_mode: WRAP
+        text: ""
+    - label:
+        id: ems_pt${i}_plan
+        width: 100%
+        long_mode: WRAP
+        text_color: ems_c_accent
+        text: ""
+    - obj:
+        styles: ems_row
+        height: 48
+        widgets:
+          - dropdown:
+              id: ems_pt${i}_mode
+              width: 330
+              align: LEFT_MID
+              options: ["-"]
+              dropdown_list:
+                text_font: ems_font
+                max_height: 260
+              on_value:
+                - lambda: |-
+                    size_t p = ${i}, m = (size_t) x;
+                    if (p >= id(ems_point_ids).size() || m >= id(ems_mode_ids).size()) return;
+                    id(ems_patch).execute("/api/v1/charging/points/" + id(ems_point_ids)[p],
+                                          "{\"mode\":\"" + id(ems_mode_ids)[m] + "\"}");
+          - button:
+              id: ems_pt${i}_pause
+              width: 200
+              height: 44
+              align: RIGHT_MID
+              bg_color: ems_c_surface2
+              border_color: ems_c_border
+              border_width: 1
+              widgets:
+                - label:
+                    id: ems_pt${i}_pause_label
+                    align: CENTER
+                    text: "Pausieren"
+              on_click:
+                - lambda: |-
+                    size_t p = ${i};
+                    if (p >= id(ems_point_ids).size()) return;
+                    bool paused = p < id(ems_point_paused).size() && id(ems_point_paused)[p];
+                    std::string path = "/api/v1/charging/points/" + id(ems_point_ids)[p] + (paused ? "/resume" : "/pause");
+                    id(ems_post).execute(path, paused ? std::string("{}") : std::string("{\"until\":\"unplug\"}"));

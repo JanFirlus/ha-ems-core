@@ -43,4 +43,5 @@ CURRENT_UID_PREFIXES = (UID_CHARGE_POINT, UID_VEHICLE, UID_HUB, UID_ENERGYFLOW, 
 LEGACY_DEVICE_SUFFIXES = ("_value", "_online", "_time")
 
 SERVICE_SET_DEPARTURE = "set_departure"
+SERVICE_DISPLAY_LOGIN = "display_login"
 ISSUE_OBSOLETE = "obsolete_entities"

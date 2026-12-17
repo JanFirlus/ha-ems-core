@@ -152,6 +152,21 @@ EMS-Geräte melden“.
 
 Poll-Intervall: 30s (fest).
 
+## ESPHome-Display
+
+Im Ordner [`esphome/`](esphome/README.md) liegt eine fertige ESPHome-Konfiguration
+für ein Touch-Display an der Wand (Vorlage: Elecrow CrowPanel 5.0", 800×480).
+Es zeigt Übersicht, Laden (mit Lademodus und Pause), Heizung, Hausgeräte und
+Strompreis wie die EMS-Weboberfläche und holt die Daten **direkt beim EMS**.
+
+Angemeldet wird es über diese Integration: das Display ruft beim ersten Start
+die Aktion `ems_core.display_login` auf, Home Assistant legt im EMS mit seinem
+Zugang eine eigene Anmeldung für das Display an (ohne Passwort) und schickt
+Adresse und Token zurück. Im EMS steht das Display danach unter „Mein Konto →
+Angemeldete Apps“ und lässt sich dort einzeln widerrufen. Dafür muss in Home
+Assistant beim ESPHome-Gerät „Aktionen ausführen“ erlaubt sein. Anleitung:
+[esphome/README.md](esphome/README.md).
+
 ## Stromfluss-Karte
 
 Die Integration bringt eine eigene Lovelace-Karte mit, die zeigt, was das

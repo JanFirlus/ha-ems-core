@@ -1,0 +1,580 @@
+# Oberfläche 800x480 (LVGL): Übersicht · Laden · Heizung · Geräte · Preis.
+# Farben wie die EMS-Weboberfläche. Alle Werte kommen aus ems-core.yaml
+# (id(ems_body) = Antwort von /api/v1/integration/display), Befehle gehen über
+# die Skripte ems_patch / ems_post dort.
+
+substitutions:
+  # nach so langer Zeit ohne Berührung wird das Display gedimmt
+  ems_dim_after: 120s
+  ems_dim_brightness: 15%
+  ems_brightness: 100%
+
+color:
+  - { id: ems_c_bg, hex: "0a1819" }
+  - { id: ems_c_surface, hex: "0f2527" }
+  - { id: ems_c_surface2, hex: "153134" }
+  - { id: ems_c_border, hex: "22474a" }
+  - { id: ems_c_text, hex: "eef0e8" }
+  - { id: ems_c_muted, hex: "8fa5a3" }
+  - { id: ems_c_accent, hex: "e6b95c" }
+  - { id: ems_c_danger, hex: "ef5a5a" }
+  - { id: ems_c_pv, hex: "25b366" }
+  - { id: ems_c_battery, hex: "3f95ec" }
+  - { id: ems_c_export, hex: "c2911a" }
+  - { id: ems_c_loadpoint, hex: "a07af0" }
+  - { id: ems_c_grid, hex: "6b7886" }
+  - { id: ems_c_home, hex: "c3ccd6" }
+  - { id: ems_c_heatpump, hex: "e5684b" }
+
+font:
+  - file: "gfonts://Roboto"
+    id: ems_font
+    size: 18
+    bpp: 4
+    glyphsets: [GF_Latin_Kernel]
+    glyphs: "äöüÄÖÜß€°·–…§"
+  - file: "gfonts://Roboto@500"
+    id: ems_font_title
+    size: 22
+    bpp: 4
+    glyphsets: [GF_Latin_Kernel]
+    glyphs: "äöüÄÖÜß€°·–…§"
+  - file: "gfonts://Roboto@500"
+    id: ems_font_big
+    size: 38
+    bpp: 4
+    glyphs: " 0123456789,.-–%WkMh€ct/"
+
+globals:
+  - id: ems_dimmed
+    type: bool
+    initial_value: "false"
+
+# nach Berührung wieder hell
+interval:
+  - interval: 500ms
+    then:
+      - if:
+          condition:
+            and:
+              - lambda: return id(ems_dimmed);
+              - not:
+                  lvgl.is_idle:
+                    timeout: 2s
+          then:
+            - lambda: id(ems_dimmed) = false;
+            - light.turn_on:
+                id: display_backlight
+                brightness: ${ems_brightness}
+
+lvgl:
+  displays: main_display
+  touchscreens: touch
+  buffer_size: 25%
+  bg_color: ems_c_bg
+  text_font: ems_font
+  text_color: ems_c_text
+  on_idle:
+    - timeout: ${ems_dim_after}
+      then:
+        - lambda: id(ems_dimmed) = true;
+        - light.turn_on:
+            id: display_backlight
+            brightness: ${ems_dim_brightness}
+  style_definitions:
+    - id: ems_card
+      bg_color: ems_c_surface
+      bg_opa: COVER
+      border_color: ems_c_border
+      border_width: 1
+      radius: 10
+      pad_all: 10
+    - id: ems_row
+      width: 100%
+      height: SIZE_CONTENT
+      bg_opa: TRANSP
+      border_width: 0
+      pad_all: 0
+  widgets:
+    # --- Kopfzeile ---------------------------------------------------------
+    - obj:
+        id: ems_header
+        x: 0
+        y: 0
+        width: 800
+        height: 44
+        radius: 0
+        bg_color: ems_c_surface
+        border_width: 0
+        pad_left: 14
+        pad_right: 14
+        scrollbar_mode: "OFF"
+        widgets:
+          - label:
+              text: "EMS"
+              text_font: ems_font_title
+              text_color: ems_c_accent
+              align: LEFT_MID
+          - obj:
+              id: ems_status_dot
+              width: 12
+              height: 12
+              radius: 6
+              border_width: 0
+              bg_color: ems_c_danger
+              align: LEFT_MID
+              x: 64
+          - label:
+              id: ems_status_label
+              text: "Warte auf Home Assistant …"
+              text_color: ems_c_muted
+              width: 560
+              long_mode: DOT
+              align: LEFT_MID
+              x: 84
+          - label:
+              id: ems_clock
+              text: ""
+              text_font: ems_font_title
+              align: RIGHT_MID
+    # --- Seiten --------------------------------------------------------------
+    - tabview:
+        id: ems_tabs
+        x: 0
+        y: 44
+        width: 800
+        height: 436
+        position: BOTTOM
+        size: 56
+        bg_color: ems_c_bg
+        tab_style:
+          bg_color: ems_c_surface
+          text_color: ems_c_muted
+          items:
+            text_font: ems_font
+            checked:
+              text_color: ems_c_accent
+              border_color: ems_c_accent
+        content_style:
+          bg_color: ems_c_bg
+        tabs:
+          # Übersicht: Energiefluss als Kacheln, rechts Tagesbilanz und Preis
+          - name: "Übersicht"
+            id: ems_tab_overview
+            pad_all: 10
+            widgets:
+              - obj:
+                  width: 530
+                  height: 360
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  align: TOP_LEFT
+                  scrollbar_mode: "OFF"
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW_WRAP
+                    flex_align_main: SPACE_BETWEEN
+                    pad_row: 10
+                  widgets:
+                    - !include { file: ui/tile.yaml, vars: { key: pv, title: "PV", color: ems_c_pv } }
+                    - !include { file: ui/tile.yaml, vars: { key: grid, title: "Netz", color: ems_c_grid } }
+                    - !include { file: ui/tile.yaml, vars: { key: house, title: "Haus", color: ems_c_home } }
+                    - !include { file: ui/tile.yaml, vars: { key: battery, title: "Speicher", color: ems_c_battery } }
+                    - !include { file: ui/tile.yaml, vars: { key: charge, title: "Laden", color: ems_c_loadpoint } }
+                    - !include { file: ui/tile.yaml, vars: { key: heat, title: "Wärmepumpe", color: ems_c_heatpump } }
+              - obj:
+                  styles: ems_card
+                  width: 230
+                  height: 360
+                  align: TOP_RIGHT
+                  widgets:
+                    - label:
+                        text: "Heute"
+                        text_font: ems_font_title
+                        align: TOP_LEFT
+                    - label:
+                        id: ems_today_names
+                        y: 34
+                        text_color: ems_c_muted
+                        text: "PV\nNetzbezug\nEinspeisung\nAutarkie\nErsparnis"
+                        align: TOP_LEFT
+                    - label:
+                        id: ems_today_values
+                        y: 34
+                        text: ""
+                        text_align: RIGHT
+                        align: TOP_RIGHT
+                    - label:
+                        text: "Strompreis"
+                        text_font: ems_font_title
+                        align: TOP_LEFT
+                        y: 186
+                    - label:
+                        id: ems_price_now
+                        text: "–"
+                        text_font: ems_font_title
+                        text_color: ems_c_accent
+                        align: TOP_LEFT
+                        y: 218
+                    - label:
+                        id: ems_price_sub
+                        width: 100%
+                        long_mode: WRAP
+                        text: ""
+                        text_color: ems_c_muted
+                        align: TOP_LEFT
+                        y: 252
+          # Laden: je Ladepunkt Status, Fahrzeug, Plan, Lademodus, Pause
+          - name: "Laden"
+            id: ems_tab_charge
+            pad_all: 10
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              pad_row: 10
+            widgets:
+              - label:
+                  id: ems_charge_hint
+                  width: 100%
+                  long_mode: WRAP
+                  text_color: ems_c_muted
+                  text: "Keine Ladepunkte im EMS"
+              - !include { file: ui/point-card.yaml, vars: { i: 0 } }
+              - !include { file: ui/point-card.yaml, vars: { i: 1 } }
+              - !include { file: ui/point-card.yaml, vars: { i: 2 } }
+              - !include { file: ui/point-card.yaml, vars: { i: 3 } }
+          - name: "Heizung"
+            id: ems_tab_heat
+            pad_all: 10
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              pad_row: 10
+            widgets:
+              - label:
+                  id: ems_heat_hint
+                  text_color: ems_c_muted
+                  text: "Keine Wärmepumpe im EMS"
+              - !include { file: ui/info-row.yaml, vars: { id: ems_hp0 } }
+              - !include { file: ui/info-row.yaml, vars: { id: ems_hp1 } }
+              - !include { file: ui/info-row.yaml, vars: { id: ems_hp2 } }
+          - name: "Geräte"
+            id: ems_tab_appliances
+            pad_all: 10
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              pad_row: 10
+            widgets:
+              - label:
+                  id: ems_app_hint
+                  text_color: ems_c_muted
+                  text: "Keine Hausgeräte im EMS"
+              - !include { file: ui/info-row.yaml, vars: { id: ems_ap0 } }
+              - !include { file: ui/info-row.yaml, vars: { id: ems_ap1 } }
+              - !include { file: ui/info-row.yaml, vars: { id: ems_ap2 } }
+              - !include { file: ui/info-row.yaml, vars: { id: ems_ap3 } }
+          # Preis: Stundenbalken der nächsten 24 h (dynamischer Tarif)
+          - name: "Preis"
+            id: ems_tab_price
+            pad_all: 10
+            widgets:
+              - label:
+                  id: ems_price_title
+                  text: "Strompreis"
+                  text_font: ems_font_title
+                  align: TOP_LEFT
+              - label:
+                  id: ems_price_range
+                  text: ""
+                  text_color: ems_c_muted
+                  align: TOP_RIGHT
+              - obj:
+                  id: ems_price_chart
+                  width: 780
+                  height: 300
+                  y: 40
+                  align: TOP_LEFT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollbar_mode: "OFF"
+
+script:
+  - id: ems_render_status
+    then:
+      - lambda: |-
+          lv_label_set_text(id(ems_status_label), id(ems_status).c_str());
+          lv_obj_set_style_bg_color(id(ems_status_dot),
+              lv_color_hex(id(ems_ok) ? 0x25b366 : 0xef5a5a), LV_PART_MAIN);
+
+  - id: ems_render
+    then:
+      - lambda: |-
+          JsonDocument doc = json::parse_json(id(ems_body));
+          if (!doc["v"].is<int>()) {
+            id(ems_set_status).execute("EMS: unerwartete Antwort", false);
+            return;
+          }
+          // --- Helfer ---------------------------------------------------------
+          auto de = [](double v, int dec) -> std::string {
+            char b[24];
+            snprintf(b, sizeof(b), "%.*f", dec, v);
+            std::string s = b;
+            for (auto &c : s) if (c == '.') c = ',';
+            return s;
+          };
+          auto watt = [&](JsonVariantConst v) -> std::string {
+            if (v.isNull()) return "–";
+            double w = v.as<double>(), a = fabs(w);
+            if (a < 1000) return de(round(a), 0) + " W";
+            return de(a / 1000.0, a < 10000 ? 2 : 1) + " kW";
+          };
+          auto kwh = [&](JsonVariantConst v) -> std::string {
+            return v.isNull() ? std::string("–") : de(v.as<double>(), 1) + " kWh";
+          };
+          auto txt = [](JsonVariantConst v) -> std::string { return v.isNull() ? "" : v.as<std::string>(); };
+          auto set = [](lv_obj_t *o, const std::string &t) { lv_label_set_text(o, t.c_str()); };
+          auto show = [](lv_obj_t *o, bool on) { lv_obj_set_hidden(o, !on); };
+
+          set(id(ems_clock), txt(doc["time"]));
+          bool stale = doc["flow"]["stale"] | false;
+          id(ems_set_status).execute(stale ? "Verbunden · Messwerte veraltet" : "Verbunden", !stale);
+
+          // --- Übersicht --------------------------------------------------------
+          JsonObjectConst f = doc["flow"];
+          set(id(ems_pv_value), watt(f["pv_w"]));
+          set(id(ems_grid_value), watt(f["grid_w"]));
+          if (f["grid_w"].isNull()) set(id(ems_grid_sub), "");
+          else set(id(ems_grid_sub), f["grid_w"].as<double>() < -20 ? "Einspeisung"
+                                       : f["grid_w"].as<double>() > 20 ? "Bezug" : "ausgeglichen");
+          lv_obj_set_style_text_color(id(ems_grid_value),
+              lv_color_hex(!f["grid_w"].isNull() && f["grid_w"].as<double>() < -20 ? 0xc2911a : 0x6b7886), LV_PART_MAIN);
+          set(id(ems_house_value), watt(f["house_w"]));
+          set(id(ems_battery_value), watt(f["battery_w"]));
+          {
+            std::string sub;
+            if (!f["soc"].isNull()) sub = de(f["soc"].as<double>(), 0) + " %";
+            if (!f["battery_w"].isNull()) {
+              double b = f["battery_w"].as<double>();
+              if (b > 20) sub += sub.empty() ? "lädt" : " · lädt";
+              else if (b < -20) sub += sub.empty() ? "entlädt" : " · entlädt";
+            }
+            set(id(ems_battery_sub), sub);
+          }
+          set(id(ems_charge_value), watt(f["charge_w"]));
+          set(id(ems_heat_value), watt(f["heat_w"]));
+          show(id(ems_tile_battery), !(f["battery_w"].isNull() && f["soc"].isNull()));
+          show(id(ems_tile_heat), !f["heat_w"].isNull());
+
+          JsonObjectConst t = doc["today"];
+          if (t.isNull()) {
+            set(id(ems_today_values), "–\n–\n–\n–\n–");
+          } else {
+            std::string v = kwh(t["pv_kwh"]) + "\n" + kwh(t["import_kwh"]) + "\n" + kwh(t["export_kwh"]) + "\n";
+            v += t["autarky_pct"].isNull() ? std::string("–") : de(t["autarky_pct"].as<double>(), 0) + " %";
+            v += "\n";
+            v += t["savings_eur"].isNull() ? std::string("–") : de(t["savings_eur"].as<double>(), 2) + " €";
+            set(id(ems_today_values), v);
+          }
+
+          JsonObjectConst pr = doc["price"];
+          set(id(ems_price_now), pr["ct"].isNull() ? std::string("–") : de(pr["ct"].as<double>(), 1) + " ct/kWh");
+          {
+            std::string sub = txt(pr["source"]);
+            if (!pr["cheapest_at"].isNull()) {
+              sub += (sub.empty() ? "" : "\n");
+              sub += "Günstigste Stunde " + txt(pr["cheapest_at"]);
+              if (!pr["cheapest_ct"].isNull()) sub += " (" + de(pr["cheapest_ct"].as<double>(), 1) + " ct)";
+            }
+            set(id(ems_price_sub), sub);
+          }
+
+          // --- Laden ------------------------------------------------------------
+          id(ems_can_control) = doc["can_control"] | false;
+          JsonArrayConst modes = doc["modes"];
+          std::vector<std::string> mode_ids;
+          std::string mode_opts;
+          for (JsonObjectConst m : modes) {
+            mode_ids.push_back(txt(m["id"]));
+            if (!mode_opts.empty()) mode_opts += "\n";
+            mode_opts += txt(m["label"]);
+          }
+          static std::string last_opts[4];
+          id(ems_mode_ids) = mode_ids;
+
+          lv_obj_t *cards[4] = {id(ems_pt0), id(ems_pt1), id(ems_pt2), id(ems_pt3)};
+          lv_obj_t *names[4] = {id(ems_pt0_name), id(ems_pt1_name), id(ems_pt2_name), id(ems_pt3_name)};
+          lv_obj_t *powers[4] = {id(ems_pt0_power), id(ems_pt1_power), id(ems_pt2_power), id(ems_pt3_power)};
+          lv_obj_t *vehicles[4] = {id(ems_pt0_vehicle), id(ems_pt1_vehicle), id(ems_pt2_vehicle), id(ems_pt3_vehicle)};
+          lv_obj_t *socs[4] = {id(ems_pt0_soc), id(ems_pt1_soc), id(ems_pt2_soc), id(ems_pt3_soc)};
+          lv_obj_t *texts[4] = {id(ems_pt0_text), id(ems_pt1_text), id(ems_pt2_text), id(ems_pt3_text)};
+          lv_obj_t *plans[4] = {id(ems_pt0_plan), id(ems_pt1_plan), id(ems_pt2_plan), id(ems_pt3_plan)};
+          lv_obj_t *dds[4] = {id(ems_pt0_mode)->obj, id(ems_pt1_mode)->obj, id(ems_pt2_mode)->obj, id(ems_pt3_mode)->obj};
+          lv_obj_t *btns[4] = {id(ems_pt0_pause), id(ems_pt1_pause), id(ems_pt2_pause), id(ems_pt3_pause)};
+          lv_obj_t *btn_labels[4] = {id(ems_pt0_pause_label), id(ems_pt1_pause_label), id(ems_pt2_pause_label),
+                                     id(ems_pt3_pause_label)};
+
+          std::vector<std::string> point_ids;
+          std::vector<bool> paused_list;
+          JsonArrayConst points = doc["points"];
+          size_t n = 0;
+          for (JsonObjectConst p : points) {
+            if (n >= 4) break;
+            point_ids.push_back(txt(p["id"]));
+            bool paused = p["paused"] | false;
+            bool connected = p["connected"] | false;
+            paused_list.push_back(paused);
+            show(cards[n], true);
+            set(names[n], txt(p["name"]));
+            set(powers[n], p["power_w"].isNull() ? std::string("–") : watt(p["power_w"]));
+            std::string veh = txt(p["vehicle"]);
+            if (veh.empty()) veh = connected ? "Fahrzeug angesteckt" : "kein Fahrzeug";
+            if (!p["soc"].isNull()) veh += " · " + de(p["soc"].as<double>(), 0) + " %";
+            if (!p["session_kwh"].isNull()) veh += " · " + de(p["session_kwh"].as<double>(), 1) + " kWh geladen";
+            set(vehicles[n], veh);
+            show(socs[n], !p["soc"].isNull());
+            if (!p["soc"].isNull()) lv_bar_set_value(socs[n], (int32_t) p["soc"].as<double>(), LV_ANIM_OFF);
+            set(texts[n], txt(p["text"]));
+            std::string plan = txt(p["plan"]);
+            set(plans[n], plan);
+            show(plans[n], !plan.empty());
+
+            lv_obj_t *dd = dds[n];
+            if (!lv_dropdown_is_open(dd)) {
+              if (last_opts[n] != mode_opts) {
+                lv_dropdown_set_options(dd, mode_opts.empty() ? "-" : mode_opts.c_str());
+                last_opts[n] = mode_opts;
+              }
+              std::string mode = txt(p["mode"]);
+              int sel = -1;
+              for (size_t k = 0; k < mode_ids.size(); k++) if (mode_ids[k] == mode) sel = (int) k;
+              if (sel >= 0) {
+                lv_dropdown_set_text(dd, nullptr);
+                lv_dropdown_set_selected(dd, (uint32_t) sel);
+              } else {
+                // Modus steht nicht (mehr) zur Auswahl: als Text zeigen
+                static std::string fixed[4];
+                fixed[n] = txt(p["mode_label"]);
+                lv_dropdown_set_text(dd, fixed[n].c_str());
+              }
+            }
+            if (id(ems_can_control)) lv_obj_remove_state(dd, LV_STATE_DISABLED);
+            else lv_obj_add_state(dd, LV_STATE_DISABLED);
+
+            set(btn_labels[n], paused ? "Fortsetzen" : "Pausieren");
+            show(btns[n], paused || connected);
+            lv_obj_set_style_bg_color(btns[n], lv_color_hex(paused ? 0xe6b95c : 0x153134), LV_PART_MAIN);
+            lv_obj_set_style_text_color(btn_labels[n], lv_color_hex(paused ? 0x123e40 : 0xeef0e8), LV_PART_MAIN);
+            n++;
+          }
+          for (size_t k = n; k < 4; k++) show(cards[k], false);
+          id(ems_point_ids) = point_ids;
+          id(ems_point_paused) = paused_list;
+          if (n == 0) set(id(ems_charge_hint), "Keine Ladepunkte im EMS");
+          else if (!id(ems_can_control)) set(id(ems_charge_hint), txt(doc["control_hint"]));
+          show(id(ems_charge_hint), n == 0 || !id(ems_can_control));
+
+          // --- Heizung -----------------------------------------------------------
+          lv_obj_t *hp[3] = {id(ems_hp0), id(ems_hp1), id(ems_hp2)};
+          lv_obj_t *hp_name[3] = {id(ems_hp0_name), id(ems_hp1_name), id(ems_hp2_name)};
+          lv_obj_t *hp_val[3] = {id(ems_hp0_value), id(ems_hp1_value), id(ems_hp2_value)};
+          lv_obj_t *hp_txt[3] = {id(ems_hp0_text), id(ems_hp1_text), id(ems_hp2_text)};
+          lv_obj_t *hp_sub[3] = {id(ems_hp0_sub), id(ems_hp1_sub), id(ems_hp2_sub)};
+          n = 0;
+          for (JsonObjectConst h : doc["heat"].as<JsonArrayConst>()) {
+            if (n >= 3) break;
+            show(hp[n], true);
+            set(hp_name[n], txt(h["name"]));
+            set(hp_val[n], watt(h["power_w"]));
+            set(hp_txt[n], txt(h["text"]));
+            std::string sub;
+            if (!h["cop"].isNull()) sub = "COP " + de(h["cop"].as<double>(), 1);
+            if (!h["today_kwh"].isNull()) sub += (sub.empty() ? "" : " · ") + std::string("heute ") + kwh(h["today_kwh"]);
+            std::string price = txt(h["price"]);
+            if (!price.empty()) sub += (sub.empty() ? "" : " · ") + std::string("Preissteuerung: ") + price;
+            set(hp_sub[n], sub);
+            n++;
+          }
+          for (size_t k = n; k < 3; k++) show(hp[k], false);
+          show(id(ems_heat_hint), n == 0);
+
+          // --- Hausgeräte ----------------------------------------------------------
+          lv_obj_t *ap[4] = {id(ems_ap0), id(ems_ap1), id(ems_ap2), id(ems_ap3)};
+          lv_obj_t *ap_name[4] = {id(ems_ap0_name), id(ems_ap1_name), id(ems_ap2_name), id(ems_ap3_name)};
+          lv_obj_t *ap_val[4] = {id(ems_ap0_value), id(ems_ap1_value), id(ems_ap2_value), id(ems_ap3_value)};
+          lv_obj_t *ap_txt[4] = {id(ems_ap0_text), id(ems_ap1_text), id(ems_ap2_text), id(ems_ap3_text)};
+          lv_obj_t *ap_sub[4] = {id(ems_ap0_sub), id(ems_ap1_sub), id(ems_ap2_sub), id(ems_ap3_sub)};
+          n = 0;
+          for (JsonObjectConst a : doc["appliances"].as<JsonArrayConst>()) {
+            if (n >= 4) break;
+            show(ap[n], true);
+            set(ap_name[n], txt(a["name"]));
+            set(ap_val[n], a["power_w"].isNull() ? std::string("") : watt(a["power_w"]));
+            set(ap_txt[n], txt(a["text"]));
+            show(ap_sub[n], false);
+            n++;
+          }
+          for (size_t k = n; k < 4; k++) show(ap[k], false);
+          show(id(ems_app_hint), n == 0);
+
+          // --- Preis: Stundenbalken ------------------------------------------------
+          static lv_obj_t *bars[24] = {nullptr};
+          static lv_obj_t *hours[8] = {nullptr};
+          lv_obj_t *chart = id(ems_price_chart);
+          const int W = 780, H = 260, BW = W / 24;
+          if (bars[0] == nullptr) {
+            for (int k = 0; k < 24; k++) {
+              bars[k] = lv_obj_create(chart);
+              lv_obj_set_scrollable(bars[k], false);
+              lv_obj_set_clickable(bars[k], false);
+              lv_obj_set_style_border_width(bars[k], 0, LV_PART_MAIN);
+              lv_obj_set_style_radius(bars[k], 3, LV_PART_MAIN);
+              lv_obj_set_style_pad_all(bars[k], 0, LV_PART_MAIN);
+            }
+            for (int k = 0; k < 8; k++) {
+              hours[k] = lv_label_create(chart);
+              lv_obj_set_style_text_color(hours[k], lv_color_hex(0x8fa5a3), LV_PART_MAIN);
+              lv_obj_set_pos(hours[k], k * 3 * BW, H + 8);
+            }
+          }
+          JsonArrayConst pbars = pr["bars"];
+          int start_hour = pr["start_hour"] | 0;
+          double lo = 1e9, hi = -1e9;
+          for (JsonVariantConst b : pbars) {
+            if (b.isNull()) continue;
+            lo = std::min(lo, b.as<double>());
+            hi = std::max(hi, b.as<double>());
+          }
+          bool have = hi > -1e9;
+          for (int k = 0; k < 24; k++) {
+            JsonVariantConst b = pbars[k];
+            if (!have || b.isNull()) { lv_obj_set_hidden(bars[k], true); continue; }
+            double v = b.as<double>();
+            double top = std::max(hi, 1.0);
+            int h = std::max(4, (int) (H * std::max(v, 0.0) / top));
+            lv_obj_set_hidden(bars[k], false);
+            lv_obj_set_size(bars[k], BW - 6, h);
+            lv_obj_set_pos(bars[k], k * BW + 3, H - h);
+            // günstigstes Drittel grün, teuerstes rot, dazwischen grau; jetzt = gold
+            double span = hi - lo;
+            uint32_t col = 0x6b7886;
+            if (span > 0.5 && v <= lo + span / 3) col = 0x25b366;
+            else if (span > 0.5 && v >= hi - span / 3) col = 0xe5684b;
+            if (k == 0) col = 0xe6b95c;
+            lv_obj_set_style_bg_color(bars[k], lv_color_hex(col), LV_PART_MAIN);
+          }
+          for (int k = 0; k < 8; k++) {
+            char b[8];
+            snprintf(b, sizeof(b), "%02d:00", (start_hour + k * 3) % 24);
+            lv_label_set_text(hours[k], b);
+            lv_obj_set_hidden(hours[k], !have);
+          }
+          if (have) {
+            set(id(ems_price_range), "min " + de(lo, 1) + " · max " + de(hi, 1) + " ct/kWh");
+            set(id(ems_price_title), "Strompreis nächste Stunden");
+          } else {
+            set(id(ems_price_range), "");
+            set(id(ems_price_title), pr["dynamic"] | false ? "Strompreis: noch keine Preise" : "Strompreis: fester Tarif");
+          }
