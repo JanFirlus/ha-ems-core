@@ -206,6 +206,12 @@
       "range": {
         "name": "Reichweite"
       },
+      "consumption": {
+        "name": "Verbrauch"
+      },
+      "efficiency": {
+        "name": "Effizienz"
+      },
       "odometer": {
         "name": "Kilometerstand"
       },

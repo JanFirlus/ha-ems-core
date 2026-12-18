@@ -22,6 +22,7 @@ from .flow_card import _coordinator
 
 STATE_FIELDS = (
     "id", "name", "enabled", "battery_kwh", "soc_percent", "soc_source", "range_km", "odometer_km",
+    "consumption_kwh_100km", "km_per_kwh", "consumption_source",
     "car_target_soc", "car_charging_state", "car_plug_connected", "car_remaining_minutes", "car_data_at",
     "car_error", "api_provider", "connected", "charge_point_id", "charge_point_name", "power_w", "mode",
     "mode_label", "state", "state_label", "explanation", "paused", "next_departure", "plan",

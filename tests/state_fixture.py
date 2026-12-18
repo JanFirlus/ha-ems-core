@@ -51,7 +51,8 @@ _STATE = {
     },
     "vehicles": [
         {"id": "elroq", "name": "Elroq", "enabled": True, "battery_kwh": 77.0, "soc_percent": 62.0,
-         "soc_source": "api", "range_km": 280.0, "odometer_km": 12345.0, "car_target_soc": 90,
+         "soc_source": "api", "range_km": 280.0, "odometer_km": 12345.0,
+         "consumption_kwh_100km": 17.5, "km_per_kwh": 5.71, "consumption_source": "trip", "car_target_soc": 90,
          "car_target_soc_options": [50, 60, 70, 80, 90, 100], "car_charging_state": "Lädt",
          "car_plug_connected": True, "car_remaining_minutes": 95, "car_data_at": "2026-12-05T19:55:00+00:00",
          "car_error": None, "api_provider": "Škoda", "connected": True, "charge_point_id": "wb1",

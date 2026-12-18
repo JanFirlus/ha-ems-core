@@ -163,6 +163,28 @@ VEHICLE_STATE_SENSORS: tuple[EMSVehicleSensorDescription, ...] = (
         value_fn=lambda v: v.get("range_km"),
         attrs_fn=lambda v: {"data_at": v.get("car_data_at"), "provider": v.get("api_provider")},
     ),
+    # Verbrauch aus der Ladeempfehlung des EMS (gemessen, Bordcomputer, laut Auto, angenommen)
+    EMSVehicleSensorDescription(
+        key="consumption",
+        translation_key="consumption",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="kWh/100 km",
+        suggested_display_precision=1,
+        icon="mdi:lightning-bolt-outline",
+        value_fn=lambda v: v.get("consumption_kwh_100km"),
+        attrs_fn=lambda v: {"source": v.get("consumption_source")},
+    ),
+    EMSVehicleSensorDescription(
+        key="efficiency",
+        translation_key="efficiency",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement="km/kWh",
+        suggested_display_precision=2,
+        icon="mdi:speedometer",
+        value_fn=lambda v: v.get("km_per_kwh") or (
+            round(100 / v["consumption_kwh_100km"], 2) if v.get("consumption_kwh_100km") else None),
+        attrs_fn=lambda v: {"source": v.get("consumption_source")},
+    ),
     EMSVehicleSensorDescription(
         key="odometer",
         translation_key="odometer",

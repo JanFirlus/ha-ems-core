@@ -28,6 +28,10 @@ async def test_vehicle_entities_with_plan_and_car_values(hass: HomeAssistant, ai
     assert hass.states.get(uids["veh_elroq_plan_ready_by"]).state == "2026-12-07T06:00:00+00:00"
     assert float(hass.states.get(uids["veh_elroq_range"]).state) == 280.0
     assert float(hass.states.get(uids["veh_elroq_odometer"]).state) == 12345.0
+    assert float(hass.states.get(uids["veh_elroq_consumption"]).state) == 17.5
+    eff = hass.states.get(uids["veh_elroq_efficiency"])
+    assert float(eff.state) == 5.71 and eff.attributes["source"] == "trip"
+    assert hass.states.get(uids["veh_buzz_efficiency"]).state == "unknown"
     assert hass.states.get(uids["veh_elroq_connected"]).state == "on"
 
     # ohne Hersteller-Zugang keine Auto-Werte, ohne Plan "kein Plan"

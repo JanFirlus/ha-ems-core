@@ -43,6 +43,7 @@ function fmtPower(v) {
 }
 const fmtKwh = (v) => (isNum(v) ? `${nf(Math.abs(v) >= 100 ? 0 : 1).format(v)} kWh` : "–");
 const fmtPct = (v) => (isNum(v) ? `${nf(0).format(v)} %` : "–");
+const CONSUMPTION_SOURCES = { measured: "gemessen", trip: "laut Bordcomputer", car: "laut Auto", assumed: "angenommen" };
 const fmtKm = (v) => (isNum(v) ? `${nf(0).format(v)} km` : "–");
 function fmtMoney(v, cur) {
   if (!isNum(v)) return "–";
@@ -317,6 +318,10 @@ class EmsVehicleCard extends BaseElement {
     const soc = v.soc_percent, target = socTarget(v), hl = headline(v);
     const facts = [];
     if (isNum(v.range_km)) facts.push(`<span title="Reichweite">${fmtKm(v.range_km)}</span>`);
+    if (isNum(v.consumption_kwh_100km)) {
+      const kmKwh = isNum(v.km_per_kwh) ? v.km_per_kwh : 100 / v.consumption_kwh_100km;
+      facts.push(`<span title="Verbrauch ${esc(CONSUMPTION_SOURCES[v.consumption_source] || "")}">${nf(1).format(v.consumption_kwh_100km)} kWh/100 km · ${nf(1).format(kmKwh)} km/kWh</span>`);
+    }
     if (v.connected && isNum(v.car_remaining_minutes) && v.car_remaining_minutes > 0) facts.push(`<span title="Restladezeit laut Auto">voll in ${fmtDuration(v.car_remaining_minutes)}</span>`);
     if (v.mode_label && v.connected) facts.push(`<span title="Lademodus">${esc(v.mode_label)}</span>`);
     const socTitle = isNum(soc) ? `Ladestand ${SOC_SOURCES[v.soc_source] || ""}` : "Ladestand unbekannt";
