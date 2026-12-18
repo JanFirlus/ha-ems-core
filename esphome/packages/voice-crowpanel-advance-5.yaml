@@ -26,6 +26,10 @@ esphome:
             cmd[0] = 249;               // Verstärker aus, bis Assist spricht
             id(bus_a).write(0x30, cmd, 1);
 
+# GPIO19/20 sind hier das Mikrofon (sonst USB-JTAG): Log über UART0
+logger:
+  hardware_uart: UART0
+
 i2s_audio:
   - id: i2s_mic
     i2s_lrclk_pin: GPIO19

@@ -9,6 +9,15 @@
 #   0..245 = Helligkeit (0 hell, 245 aus), 250 = Touch aktivieren.
 # V1.0/V1.1 (Backlight über PCA9557 bzw. Werte 0x05..0x10) werden nicht unterstützt.
 
+substitutions:
+  # Pixeltakt. Elecrow nimmt 20MHz; 16MHz lässt dem PSRAM mehr Luft (weniger
+  # Bildwandern bei WLAN-Last). Flackert das Bild, 14MHz probieren.
+  display_pclk: 16MHz
+
+# WLAN ohne Stromsparmodus: stabiler neben dem RGB-Display und dem Mikrofon
+wifi:
+  power_save_mode: none
+
 esphome:
   on_boot:
     # nach dem I2C-Bus, vor dem Touch-Treiber: Touch über den STC8 aktivieren
@@ -34,6 +43,9 @@ esp32:
       CONFIG_ESP32S3_DATA_CACHE_64KB: y
       CONFIG_SPIRAM_FETCH_INSTRUCTIONS: y
       CONFIG_SPIRAM_RODATA: y
+      # RGB-Panel bei jedem Bildanfang neu synchronisieren: ohne das wandert
+      # das Bild nach oben, sobald WLAN/PSRAM kurz ausgelastet sind
+      CONFIG_LCD_RGB_RESTART_IN_VSYNC: y
 
 psram:
   mode: octal
@@ -83,7 +95,7 @@ display:
     hsync_pin: GPIO40
     vsync_pin: GPIO41
     pclk_pin: GPIO39
-    pclk_frequency: 20MHz
+    pclk_frequency: ${display_pclk}
     hsync_pulse_width: 4
     hsync_front_porch: 8
     hsync_back_porch: 8
