@@ -1,5 +1,6 @@
 // EMS Fahrzeugkarte für Home Assistant (ausgeliefert von der Integration EMS Core).
-// Je Fahrzeug: Ladestand mit Ziel, Reichweite, was gerade passiert, Ladeplan
+// Je Fahrzeug: Ladestand mit Ziel, Reichweite, was gerade passiert, Ladeempfehlung,
+// Angaben zum Auto (Ladestand-Quelle, km-Stand, Verbrauch, reicht bis), Ladeplan
 // als Zeitstrahl (geplante Ladefenster, spätester Ladebeginn, fertig bis, Preis im
 // Hintergrund), nächste Abfahrt und laufender Ladevorgang. Nur lesend.
 //
@@ -13,13 +14,14 @@
 //   vehicle: Elroq            # Name oder ID, auch als Liste; ohne = alle
 //   entry_id: <Config-Entry, nur bei mehreren EMS>
 //   show_plan: true
+//   show_advice: true         # Ladeempfehlung und Angaben (Verbrauch, km-Stand …)
 //   show_price: true          # Strompreis im Zeitstrahl
 //   hide_disabled: true       # im EMS deaktivierte Fahrzeuge ausblenden
 //
 // Layout: füllt die Breite, die das Dashboard gibt. Breit (PC) stehen mehrere
 // Fahrzeuge nebeneinander, schmal (Handy) untereinander.
 
-const CARD_VERSION = "0.8.1";
+const CARD_VERSION = "0.11.0";
 const STALE_AFTER_S = 120;
 const H = 3600000;
 
@@ -30,6 +32,10 @@ const COLORS = {
 const PLAN_SOURCES = { departure: "Abfahrt", cheap: "Günstig laden", octopus: "Stromanbieter" };
 const VIA = { octopus: "Stromanbieter lädt", tariff: "günstige Stunden", ems: "EMS lädt" };
 const SOC_SOURCES = { api: "aus dem Auto", ha: "aus Home Assistant", octopus: "vom Stromanbieter" };
+const CONSUMPTION_SOURCES = { measured: "gemessen", car: "laut Auto", assumed: "angenommen" };
+// Empfehlungen, die auf der Karte nichts Neues sagen (Ladestand "–" steht schon da)
+const HIDDEN_RECS = new Set(["no_soc"]);
+const TZ = "Europe/Berlin";
 
 // --- Formatierung ------------------------------------------------------------
 
@@ -81,7 +87,62 @@ function fmtWhen(iso, now = new Date()) {
   return `${d.toLocaleDateString("de-DE", { weekday: "short" })} ${t}`;
 }
 
+// "2026-12-20" -> "heute", "morgen", "Freitag" (Tage in Berliner Zeit wie im EMS)
+function dayLabel(isoDate, now = new Date()) {
+  if (!isoDate) return null;
+  const today = now.toLocaleDateString("sv-SE", { timeZone: TZ });
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  if (!valid(d)) return null;
+  const diff = Math.round((d - new Date(`${today}T12:00:00Z`)) / 86400000);
+  if (diff === 0) return "heute";
+  if (diff === 1) return "morgen";
+  if (diff > 1 && diff < 7) return d.toLocaleDateString("de-DE", { weekday: "long", timeZone: "UTC" });
+  return d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric", timeZone: "UTC" });
+}
+
 // --- Logik -------------------------------------------------------------------
+
+// Reichweite: vom Auto/HA, sonst die Schätzung des EMS (Ladestand × Akku ÷ Verbrauch)
+function rangeInfo(v) {
+  if (isNum(v.range_km)) return { km: v.range_km, estimated: false };
+  if (isNum(v.range_estimate_km)) return { km: v.range_estimate_km, estimated: true };
+  return null;
+}
+
+// Angaben zum Auto, nur was das EMS kennt. Ein angenommener Verbrauch (kein
+// Messwert, keine Angabe vom Auto) ist keine Angabe und bleibt weg, ebenso was
+// nur daraus gerechnet ist.
+function infoRows(v, now = new Date()) {
+  const rows = [];
+  const add = (label, value, title) => rows.push({ label, value, title: title || "" });
+  if (isNum(v.soc_percent) && SOC_SOURCES[v.soc_source]) {
+    let src = SOC_SOURCES[v.soc_source];
+    if (v.soc_source === "api" && v.api_provider) src += ` (${v.api_provider})`;
+    const at = v.soc_source === "api" ? toDate(v.car_data_at) : null;
+    add("Ladestand", valid(at) ? `${src} · ${fmtWhen(v.car_data_at, now)}` : src,
+      valid(at) ? "Quelle des Ladestands, Zeit des letzten Datenstands im Auto" : "Quelle des Ladestands");
+  }
+  if (isNum(v.odometer_km)) add("Kilometerstand", fmtKm(v.odometer_km));
+  const measured = isNum(v.consumption_kwh_100km) && v.consumption_source && v.consumption_source !== "assumed";
+  if (measured) {
+    add("Verbrauch", `${nf(1).format(v.consumption_kwh_100km)} kWh/100 km (${CONSUMPTION_SOURCES[v.consumption_source] || v.consumption_source})`);
+    if (isNum(v.range_full_km)) add("Voll geladen", `ca. ${fmtKm(v.range_full_km)}`, "Reichweite bei 100 % mit diesem Verbrauch");
+  }
+  if (isNum(v.daily_km)) {
+    let lasts;
+    if (v.lasts_until) lasts = v.lasts_days === 0 ? "nicht mehr ganz durch den Tag" : `bis ${dayLabel(v.lasts_until, now)}`;
+    else lasts = "über 14 Tage";
+    add("Reicht", `${lasts} (Ø ${fmtKm(v.daily_km)}/Tag)`, "bei üblichem Fahren, gelernt aus den letzten Wochen");
+  }
+  return rows;
+}
+
+// Top-Empfehlung des EMS (wie im Tab Laden), null wenn keine
+function recommendation(v) {
+  const r = v.recommendation;
+  if (!r || !r.title || HIDDEN_RECS.has(r.kind)) return null;
+  return { level: ["good", "warn", "info"].includes(r.level) ? r.level : "info", title: r.title, text: r.text || "" };
+}
 
 // Welches Ziel zeigt die Karte? Ladeplan vor nächster Abfahrt vor Ladelimit im Auto
 function socTarget(v) {
@@ -209,7 +270,7 @@ class EmsVehicleCard extends BaseElement {
   }
 
   setConfig(config) {
-    this._config = { show_plan: true, show_price: true, hide_disabled: true, ...(config || {}) };
+    this._config = { show_plan: true, show_price: true, show_advice: true, hide_disabled: true, ...(config || {}) };
     this._render();
   }
 
@@ -221,7 +282,7 @@ class EmsVehicleCard extends BaseElement {
 
   getCardSize() {
     const n = this._data ? pickVehicles(this._data.vehicles, this._config).length || 1 : 1;
-    return 1 + n * (this._config?.show_plan ? 5 : 3);
+    return 1 + n * ((this._config?.show_plan ? 5 : 3) + (this._config?.show_advice !== false ? 2 : 0));
   }
 
   getGridOptions() {
@@ -316,7 +377,10 @@ class EmsVehicleCard extends BaseElement {
     const c = this._config;
     const soc = v.soc_percent, target = socTarget(v), hl = headline(v);
     const facts = [];
-    if (isNum(v.range_km)) facts.push(`<span title="Reichweite">${fmtKm(v.range_km)}</span>`);
+    const rng = rangeInfo(v);
+    if (rng) facts.push(rng.estimated
+      ? `<span title="Reichweite geschätzt aus Ladestand, Akku und Verbrauch">ca. ${fmtKm(rng.km)}</span>`
+      : `<span title="Reichweite laut Auto">${fmtKm(rng.km)}</span>`);
     if (v.connected && isNum(v.car_remaining_minutes) && v.car_remaining_minutes > 0) facts.push(`<span title="Restladezeit laut Auto">voll in ${fmtDuration(v.car_remaining_minutes)}</span>`);
     if (v.mode_label && v.connected) facts.push(`<span title="Lademodus">${esc(v.mode_label)}</span>`);
     const socTitle = isNum(soc) ? `Ladestand ${SOC_SOURCES[v.soc_source] || ""}` : "Ladestand unbekannt";
@@ -329,6 +393,14 @@ class EmsVehicleCard extends BaseElement {
       ? `<div class="row"><span>Nächste Abfahrt</span><b>${fmtWhen(v.next_departure.at, now)}${isNum(v.next_departure.target_soc) ? ` · ${fmtPct(v.next_departure.target_soc)}` : ""}</b></div>`
       : "";
     const warn = v.car_error ? `<div class="warnbox">${esc(v.car_error)}</div>` : "";
+    const rec = c.show_advice !== false ? recommendation(v) : null;
+    const recBox = rec
+      ? `<div class="rec ${rec.level}"><ha-icon icon="${rec.level === "warn" ? "mdi:alert-circle-outline" : rec.level === "good" ? "mdi:check-circle-outline" : "mdi:information-outline"}"></ha-icon><div><b>${esc(rec.title)}</b>${rec.text ? `<span>${esc(rec.text)}</span>` : ""}</div></div>`
+      : "";
+    const rows = c.show_advice !== false ? infoRows(v, now) : [];
+    const info = rows.length
+      ? `<div class="info">${rows.map((r) => `<div class="kv"${r.title ? ` title="${esc(r.title)}"` : ""}><span>${esc(r.label)}</span><b>${esc(r.value)}</b></div>`).join("")}</div>`
+      : "";
     return `
       <div class="veh">
         <div class="top">
@@ -346,6 +418,8 @@ class EmsVehicleCard extends BaseElement {
         </div>
         ${detail ? `<div class="detail">${esc(detail)}</div>` : ""}
         ${warn}
+        ${recBox}
+        ${info}
         ${c.show_plan && d.plan_supported ? this._plan(v, d, now) : ""}
         ${dep}${session}
       </div>`;
@@ -435,6 +509,19 @@ const STYLE = `
   .ticks span { position: absolute; transform: translateX(-50%); top: 1px; }
   .facts { font-size: 0.8em; color: var(--secondary-text-color); margin-top: 2px; }
   .reason { font-size: 0.8em; margin-top: 2px; }
+  .rec { display: flex; gap: 8px; align-items: flex-start; border-radius: 8px; padding: 6px 10px; margin-top: 8px; font-size: 0.85em; background: var(--secondary-background-color, rgba(127,127,127,0.12)); }
+  .rec ha-icon { --mdc-icon-size: 20px; color: var(--secondary-text-color); flex: none; margin-top: 1px; }
+  .rec div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .rec b { font-weight: 500; }
+  .rec span { color: var(--secondary-text-color); }
+  .rec.good { background: rgba(37, 179, 102, 0.13); }
+  .rec.good ha-icon { color: ${COLORS.soc}; }
+  .rec.warn { background: rgba(245, 146, 62, 0.16); }
+  .rec.warn ha-icon { color: var(--warning-color, #f5923e); }
+  .info { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+  .kv { display: flex; justify-content: space-between; gap: 12px; font-size: 0.85em; }
+  .kv span { color: var(--secondary-text-color); white-space: nowrap; }
+  .kv b { font-weight: 500; text-align: right; }
   .warnbox { background: rgba(245, 146, 62, 0.15); border-radius: 8px; padding: 4px 10px; font-size: 0.8em; margin-top: 6px; }
   /* Breit: Fahrzeuge nebeneinander (je mind. 340 px), schmal untereinander */
   @container (min-width: 720px) {
@@ -452,6 +539,7 @@ const EDITOR_SCHEMA = [
     type: "grid", name: "", schema: [
       { name: "show_plan", selector: { boolean: {} } },
       { name: "show_price", selector: { boolean: {} } },
+      { name: "show_advice", selector: { boolean: {} } },
       { name: "hide_disabled", selector: { boolean: {} } },
     ],
   },
@@ -462,10 +550,11 @@ const EDITOR_LABELS = {
   vehicle: "Fahrzeug (Name oder ID, mehrere mit Komma; leer = alle)",
   show_plan: "Ladeplan anzeigen",
   show_price: "Strompreis im Zeitstrahl",
+  show_advice: "Ladeempfehlung und Angaben (Verbrauch, km-Stand …)",
   hide_disabled: "Deaktivierte Fahrzeuge ausblenden",
   entry_id: "EMS-Instanz (nur bei mehreren)",
 };
-const EDITOR_DEFAULTS = { show_plan: true, show_price: true, hide_disabled: true };
+const EDITOR_DEFAULTS = { show_plan: true, show_price: true, show_advice: true, hide_disabled: true };
 
 async function ensureHaForm() {
   if (customElements.get("ha-form")) return;
@@ -539,7 +628,7 @@ if (typeof customElements !== "undefined" && !customElements.get("ems-vehicle-ca
   window.customCards.push({
     type: "ems-vehicle-card",
     name: "EMS Fahrzeuge",
-    description: "Ladestand, Reichweite, Ladeplan und nächste Abfahrt je Fahrzeug aus dem EMS",
+    description: "Ladestand, Reichweite, Ladeempfehlung, Ladeplan und nächste Abfahrt je Fahrzeug aus dem EMS",
     preview: false,
     documentationURL: "https://github.com/JanFirlus/ha-ems-core#fahrzeugkarte",
   });
@@ -547,4 +636,4 @@ if (typeof customElements !== "undefined" && !customElements.get("ems-vehicle-ca
 }
 
 // Für Tests in Node (kein Einfluss im Browser)
-if (typeof module !== "undefined") module.exports = { editorConfig, vehicleToText, socTarget, headline, timelineRange, windowBars, priceBars, pickVehicles, fmtWhen, pos, ticks };
+if (typeof module !== "undefined") module.exports = { rangeInfo, infoRows, recommendation, dayLabel, editorConfig, vehicleToText, socTarget, headline, timelineRange, windowBars, priceBars, pickVehicles, fmtWhen, pos, ticks };

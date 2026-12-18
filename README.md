@@ -237,6 +237,12 @@ Ab 0.8 bringt die Integration eine zweite Karte mit, „EMS Fahrzeuge“ (Typ
   im Hintergrund (je dunkler, desto teurer), darunter Bedarf, Dauer und die
   Begründung des EMS
 - nächste Abfahrt mit Ziel-SoC und laufender Ladevorgang (kWh, Kosten, PV-Anteil)
+- **Ladeempfehlung** des EMS (wie im Tab Laden), farbig nach Dringlichkeit, und
+  Angaben zum Auto: woher der Ladestand kommt, Kilometerstand, Verbrauch
+  (gemessen/laut Auto), Reichweite voll geladen, wie lange der Akku bei
+  üblichem Fahren reicht. Nur was das EMS kennt, fehlende Werte fallen weg.
+  Ohne Reichweite vom Auto steht die Schätzung des EMS als „ca. … km“ da
+  (ab ems-stack mit Ladeempfehlung, PR 148/149)
 
 Ein älteres EMS ohne Fahrzeug-Block zeigt Ladestand, Ladepunkt, Abfahrt und
 Ladevorgang, aber keinen Ladeplan. YAML:
@@ -247,6 +253,7 @@ title: Fahrzeuge         # optional
 vehicle: Elroq           # optional: Name oder ID, auch als Liste; ohne = alle
 show_plan: true          # optional
 show_price: true         # optional: Preis im Zeitstrahl
+show_advice: true        # optional: Ladeempfehlung und Angaben zum Auto
 hide_disabled: true      # optional: im EMS deaktivierte Fahrzeuge ausblenden
 entry_id: ...            # nur bei mehreren EMS-Instanzen
 ```

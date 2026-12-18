@@ -71,6 +71,10 @@ async def test_subscribe_vehicles_merges_plan_and_session(hass: HomeAssistant, a
     elroq = next(v for v in event["vehicles"] if v["id"] == "elroq")
     assert elroq["soc_percent"] == 62.0 and elroq["plan"]["target_soc"] == 80.0
     assert elroq["energy_total_kwh"] == 4.0  # aus /vehicles/summary
+    assert elroq["odometer_km"] == 12345.0 and elroq["consumption_kwh_100km"] == 17.5
+    assert elroq["lasts_until"] == "2026-12-09" and elroq["recommendation"]["kind"] == "wait_pv"
+    buzz = next(v for v in event["vehicles"] if v["id"] == "buzz")
+    assert buzz["recommendation"] is None and buzz["range_estimate_km"] is None  # Feld fehlt im EMS -> None
     assert event["price"]["slots"][0]["price_ct_kwh"] == 24.5
 
 
