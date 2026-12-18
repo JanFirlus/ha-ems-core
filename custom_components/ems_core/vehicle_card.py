@@ -2,8 +2,9 @@
 
 ``ems_core/subscribe_vehicles`` schickt bei jeder Aktualisierung des
 Coordinators (alle 30 s) je Fahrzeug, was die Karte zeigt: Ladestand,
-Reichweite, Status, Ladepunkt, Leistung, Ladeplan mit Fenstern, nächste
-Abfahrt, aktueller Ladevorgang. Dazu die Preisslots für den Zeitstrahl.
+Reichweite, km-Stand, Verbrauch, wie lange der Akku reicht, Top-Ladeempfehlung,
+Status, Ladepunkt, Leistung, Ladeplan mit Fenstern, nächste Abfahrt, aktueller
+Ladevorgang. Dazu die Preisslots für den Zeitstrahl.
 Keine Entity-IDs nötig. Nur lesend.
 
 Quelle: Block ``vehicles`` der Momentaufnahme; Energie/Kosten aus
@@ -25,6 +26,9 @@ STATE_FIELDS = (
     "car_target_soc", "car_charging_state", "car_plug_connected", "car_remaining_minutes", "car_data_at",
     "car_error", "api_provider", "connected", "charge_point_id", "charge_point_name", "power_w", "mode",
     "mode_label", "state", "state_label", "explanation", "paused", "next_departure", "plan",
+    # Reichweite & Ladeempfehlung (ems-stack ab PR 148/149), ältere EMS: None
+    "range_estimate_km", "range_full_km", "consumption_kwh_100km", "consumption_source", "daily_km",
+    "lasts_until", "lasts_days", "recommendation",
 )
 
 
