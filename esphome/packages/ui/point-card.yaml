@@ -14,10 +14,16 @@ obj:
         styles: ems_row
         widgets:
           - label:
+              text: "\U000F05F1"
+              text_font: ems_icons
+              text_color: ems_c_loadpoint
+              align: LEFT_MID
+          - label:
               id: ems_pt${i}_name
               text_font: ems_font_title
               text: ""
               align: LEFT_MID
+              x: 40
           - label:
               id: ems_pt${i}_power
               text_font: ems_font_title
