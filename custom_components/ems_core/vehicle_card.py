@@ -28,6 +28,7 @@ STATE_FIELDS = (
     "mode_label", "state", "state_label", "explanation", "paused", "next_departure", "plan",
     # Reichweite & Ladeempfehlung (ems-stack ab PR 148/149), ältere EMS: None
     "range_estimate_km", "range_full_km", "consumption_kwh_100km", "consumption_source", "daily_km",
+    "km_per_kwh",  # ab ems-stack PR 153
     "lasts_until", "lasts_days", "recommendation",
 )
 

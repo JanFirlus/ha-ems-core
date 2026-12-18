@@ -32,7 +32,7 @@ const COLORS = {
 const PLAN_SOURCES = { departure: "Abfahrt", cheap: "Günstig laden", octopus: "Stromanbieter" };
 const VIA = { octopus: "Stromanbieter lädt", tariff: "günstige Stunden", ems: "EMS lädt" };
 const SOC_SOURCES = { api: "aus dem Auto", ha: "aus Home Assistant", octopus: "vom Stromanbieter" };
-const CONSUMPTION_SOURCES = { measured: "gemessen", car: "laut Auto", assumed: "angenommen" };
+const CONSUMPTION_SOURCES = { measured: "gemessen", trip: "laut Bordcomputer", car: "laut Auto", assumed: "angenommen" };
 // Empfehlungen, die auf der Karte nichts Neues sagen (Ladestand "–" steht schon da)
 const HIDDEN_RECS = new Set(["no_soc"]);
 const TZ = "Europe/Berlin";
@@ -125,7 +125,7 @@ function infoRows(v, now = new Date()) {
   if (isNum(v.odometer_km)) add("Kilometerstand", fmtKm(v.odometer_km));
   const measured = isNum(v.consumption_kwh_100km) && v.consumption_source && v.consumption_source !== "assumed";
   if (measured) {
-    add("Verbrauch", `${nf(1).format(v.consumption_kwh_100km)} kWh/100 km (${CONSUMPTION_SOURCES[v.consumption_source] || v.consumption_source})`);
+    add("Verbrauch", `${nf(1).format(v.consumption_kwh_100km)} kWh/100 km · ${nf(1).format(isNum(v.km_per_kwh) ? v.km_per_kwh : 100 / v.consumption_kwh_100km)} km/kWh (${CONSUMPTION_SOURCES[v.consumption_source] || v.consumption_source})`);
     if (isNum(v.range_full_km)) add("Voll geladen", `ca. ${fmtKm(v.range_full_km)}`, "Reichweite bei 100 % mit diesem Verbrauch");
   }
   if (isNum(v.daily_km)) {

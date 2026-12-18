@@ -206,6 +206,12 @@
       "range": {
         "name": "Range"
       },
+      "consumption": {
+        "name": "Consumption"
+      },
+      "efficiency": {
+        "name": "Efficiency"
+      },
       "odometer": {
         "name": "Odometer"
       },
