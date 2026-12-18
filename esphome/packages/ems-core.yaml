@@ -140,12 +140,16 @@ script:
           id: ems_set_status
           text: "Anmeldung über Home Assistant …"
           ok: false
+      # Home Assistant antwortet gar nicht, wenn das Gerät keine Aktionen
+      # ausführen darf. Ohne Zeitlimit bliebe die Anmeldung für immer hängen.
+      - script.execute: ems_login_timeout
       - homeassistant.action:
           action: ems_core.display_login
           data:
             name: "${ems_display_name}"
           capture_response: true
           on_success:
+            - script.stop: ems_login_timeout
             - lambda: |-
                 id(ems_login_pending) = false;
                 JsonObjectConst r = response["response"];
@@ -162,12 +166,27 @@ script:
                 id(ems_set_status).execute("Angemeldet, lade Daten …", false);
                 id(ems_poll).execute();
           on_error:
+            - script.stop: ems_login_timeout
             - lambda: |-
                 id(ems_login_pending) = false;
                 ESP_LOGW("ems", "ems_core.display_login: %s", error.c_str());
                 std::string msg = "Home Assistant: " + error;
                 if (msg.size() > 110) msg = msg.substr(0, 107) + "...";
                 id(ems_set_status).execute(msg, false);
+
+  - id: ems_login_timeout
+    mode: restart
+    then:
+      - delay: 20s
+      - if:
+          condition:
+            lambda: return id(ems_login_pending);
+          then:
+            - lambda: id(ems_login_pending) = false;
+            - script.execute:
+                id: ems_set_status
+                text: "Keine Antwort von Home Assistant: beim ESPHome-Gerät Aktionen erlauben"
+                ok: false
 
   # 2. Abruf: bei Bedarf erst Access-Token erneuern, dann Momentaufnahme
   - id: ems_poll
