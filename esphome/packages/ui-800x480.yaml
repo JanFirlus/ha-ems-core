@@ -1,4 +1,4 @@
-# Oberfläche 800x480 (LVGL): Übersicht · Laden · Heizung · Geräte · Preis.
+# Oberfläche 800x480 (LVGL): Übersicht · Laden · Heizung · Geräte · Preis · WLAN.
 # Farben wie die EMS-Weboberfläche. Alle Werte kommen aus ems-core.yaml
 # (id(ems_body) = Antwort von /api/v1/integration/display), Befehle gehen über
 # die Skripte ems_patch / ems_post dort.
@@ -32,7 +32,7 @@ font:
     size: 18
     bpp: 4
     glyphsets: [GF_Latin_Kernel]
-    glyphs: "äöüÄÖÜß€°·–…§"
+    glyphs: "äöüÄÖÜß€°·–…§•"
   - file: "gfonts://Roboto@500"
     id: ems_font_title
     size: 22
@@ -52,6 +52,9 @@ globals:
 
 # nach Berührung wieder hell
 interval:
+  - interval: 2s
+    then:
+      - script.execute: ems_render_wifi
   - interval: 500ms
     then:
       - if:
@@ -300,6 +303,123 @@ lvgl:
                   border_width: 0
                   pad_all: 0
                   scrollbar_mode: "OFF"
+
+          # WLAN: Verbindungsstatus und Zugangsdaten am Display ändern
+          - name: "WLAN"
+            id: ems_tab_wifi
+            pad_all: 10
+            scrollable: false
+            widgets:
+              - obj:
+                  styles: ems_card
+                  x: 0
+                  y: 0
+                  width: 370
+                  height: 176
+                  scrollable: false
+                  layout:
+                    type: FLEX
+                    flex_flow: COLUMN
+                    pad_row: 6
+                  widgets:
+                    - label:
+                        text: "Verbindung"
+                        text_font: ems_font_title
+                    - label:
+                        id: ems_wifi_state
+                        text: "…"
+                        width: 100%
+                        long_mode: DOT
+                    - label:
+                        id: ems_wifi_ip
+                        text: ""
+                        text_color: ems_c_muted
+                    - label:
+                        id: ems_wifi_rssi
+                        text: ""
+                        text_color: ems_c_muted
+                    - label:
+                        id: ems_wifi_msg
+                        text: ""
+                        text_color: ems_c_accent
+                        width: 100%
+                        long_mode: WRAP
+              - obj:
+                  styles: ems_card
+                  x: 384
+                  y: 0
+                  width: 396
+                  height: 176
+                  scrollable: false
+                  widgets:
+                    - label:
+                        text: "WLAN ändern"
+                        text_font: ems_font_title
+                        x: 0
+                        y: 0
+                    - textarea:
+                        id: ems_wifi_ssid_ta
+                        x: 0
+                        y: 32
+                        width: 372
+                        height: 42
+                        one_line: true
+                        max_length: 32
+                        placeholder_text: "WLAN-Name"
+                        on_focus:
+                          - lvgl.keyboard.update:
+                              id: ems_wifi_kb
+                              textarea: ems_wifi_ssid_ta
+                          - lvgl.widget.show: ems_wifi_kb
+                    - textarea:
+                        id: ems_wifi_pw_ta
+                        x: 0
+                        y: 80
+                        width: 250
+                        height: 42
+                        one_line: true
+                        password_mode: true
+                        max_length: 64
+                        placeholder_text: "Passwort"
+                        on_focus:
+                          - lvgl.keyboard.update:
+                              id: ems_wifi_kb
+                              textarea: ems_wifi_pw_ta
+                          - lvgl.widget.show: ems_wifi_kb
+                    - button:
+                        id: ems_wifi_connect
+                        x: 260
+                        y: 80
+                        width: 112
+                        height: 42
+                        bg_color: ems_c_accent
+                        widgets:
+                          - label:
+                              text: "Verbinden"
+                              text_color: ems_c_bg
+                              align: CENTER
+                        on_click:
+                          - lvgl.widget.hide: ems_wifi_kb
+                          - script.execute: ems_wifi_apply
+                    - label:
+                        text: "Bei Fehler bleibt das bisherige WLAN."
+                        text_color: ems_c_muted
+                        x: 0
+                        y: 130
+              - keyboard:
+                  id: ems_wifi_kb
+                  hidden: true
+                  mode: TEXT_LOWER
+                  textarea: ems_wifi_ssid_ta
+                  # Montserrat enthält die Tastatur-Symbole (Löschen, OK, …)
+                  text_font: montserrat_18
+                  width: 780
+                  height: 180
+                  align: BOTTOM_MID
+                  on_ready:
+                    - lvgl.widget.hide: ems_wifi_kb
+                  on_cancel:
+                    - lvgl.widget.hide: ems_wifi_kb
 
 script:
   - id: ems_render_status
@@ -578,3 +698,80 @@ script:
             set(id(ems_price_range), "");
             set(id(ems_price_title), pr["dynamic"] | false ? "Strompreis: noch keine Preise" : "Strompreis: fester Tarif");
           }
+  # WLAN-Seite aktualisieren (alle 2 s, siehe interval unten)
+  - id: ems_render_wifi
+    then:
+      - lambda: |-
+          auto *w = wifi::global_wifi_component;
+          char buf[96];
+          if (w->is_connected()) {
+            snprintf(buf, sizeof(buf), "Verbunden mit %s", id(ems_wifi_ssid_info).state.c_str());
+            lv_label_set_text(id(ems_wifi_state), buf);
+            snprintf(buf, sizeof(buf), "IP-Adresse: %s", id(ems_wifi_ip_info).state.c_str());
+            lv_label_set_text(id(ems_wifi_ip), buf);
+            int rssi = w->wifi_rssi();
+            const char *q = rssi >= -60 ? "gut" : rssi >= -70 ? "mittel" : "schwach";
+            snprintf(buf, sizeof(buf), "Signal: %d dBm (%s)", rssi, q);
+            lv_label_set_text(id(ems_wifi_rssi), buf);
+          } else {
+            lv_label_set_text(id(ems_wifi_state), "Nicht verbunden");
+            lv_label_set_text(id(ems_wifi_ip), w->is_ap_active()
+                ? "Hotspot „EMS-Display“ aktiv: mit dem Handy verbinden und WLAN wählen"
+                : "Suche WLAN …");
+            lv_label_set_text(id(ems_wifi_rssi), "");
+          }
+          lv_obj_set_style_text_color(id(ems_wifi_state),
+              lv_color_hex(w->is_connected() ? 0x25b366 : 0xef5a5a), LV_PART_MAIN);
+          // Feld mit dem aktuellen WLAN vorbelegen, solange niemand tippt
+          if (!lv_obj_has_state(id(ems_wifi_ssid_ta), LV_STATE_FOCUSED) &&
+              strlen(lv_textarea_get_text(id(ems_wifi_ssid_ta))) == 0 &&
+              !id(ems_wifi_ssid_info).state.empty())
+            lv_textarea_set_text(id(ems_wifi_ssid_ta), id(ems_wifi_ssid_info).state.c_str());
+
+  - id: ems_wifi_apply
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: return strlen(lv_textarea_get_text(id(ems_wifi_ssid_ta))) == 0;
+          then:
+            - lvgl.label.update:
+                id: ems_wifi_msg
+                text: "Bitte WLAN-Namen eingeben."
+          else:
+            - lvgl.label.update:
+                id: ems_wifi_msg
+                text: "Verbinde …"
+            - wifi.configure:
+                ssid: !lambda return std::string(lv_textarea_get_text(id(ems_wifi_ssid_ta)));
+                password: !lambda return std::string(lv_textarea_get_text(id(ems_wifi_pw_ta)));
+                save: true
+                timeout: 30s
+                on_connect:
+                  - lvgl.label.update:
+                      id: ems_wifi_msg
+                      text: "Verbunden und gespeichert."
+                  - lvgl.textarea.update:
+                      id: ems_wifi_pw_ta
+                      text: ""
+                on_error:
+                  - lvgl.label.update:
+                      id: ems_wifi_msg
+                      text: "Keine Verbindung. Name und Passwort prüfen. Das bisherige WLAN bleibt."
+
+text_sensor:
+  - platform: wifi_info
+    ssid:
+      id: ems_wifi_ssid_info
+      name: WLAN
+      entity_category: diagnostic
+    ip_address:
+      id: ems_wifi_ip_info
+      name: IP-Adresse
+      entity_category: diagnostic
+
+sensor:
+  - platform: wifi_signal
+    name: WLAN-Signal
+    update_interval: 60s
+    entity_category: diagnostic
