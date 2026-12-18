@@ -90,6 +90,20 @@ verbinden, dann öffnet sich eine Seite zur WLAN-Auswahl. Die WLAN-Seite am
 Display zeigt das ebenfalls an. In Home Assistant gibt es zusätzlich die
 Diagnose-Sensoren **WLAN**, **IP-Adresse** und **WLAN-Signal**.
 
+## Helligkeit und Nachtmodus
+
+In Home Assistant beim Gerät unter **Konfiguration**:
+
+- **Helligkeit**: bei Bedienung (10–100 %)
+- **Helligkeit gedimmt** und **Dimmen nach**: ohne Berührung nach dieser Zeit
+- **Nachtmodus** (an/aus), **Nachtmodus Beginn**, **Nachtmodus Ende**,
+  **Helligkeit Nacht**: in dieser Zeit dimmt das Display auf den Nachtwert
+  statt auf „gedimmt“ (0 % = aus). Über Mitternacht geht, z. B. 22:00–06:30.
+  Antippen macht es auch nachts kurz hell.
+
+Die Uhrzeit kommt von Home Assistant. Werte bleiben nach einem Neustart
+erhalten; sie lassen sich auch in Automationen setzen.
+
 ## Wie die Anmeldung funktioniert
 
 1. Ohne gespeicherte Anmeldung ruft das Display in Home Assistant die Aktion
@@ -149,9 +163,11 @@ mit den Rechten des HA-Zugangs. Wake-Words gibt es nur auf Englisch
 | `ems_display_name` | `EMS Display` | Name im EMS unter „Angemeldete Apps“; je Display eindeutig wählen |
 | `ems_url` | leer | Leer = Adresse aus Home Assistant. Setzen, wenn das Display das EMS unter einer anderen Adresse erreicht |
 | `ems_poll_interval` | `10s` | Abrufintervall |
-| `ems_dim_after` | `120s` | Dimmen nach so langer Zeit ohne Berührung |
-| `ems_dim_brightness` | `15%` | Helligkeit gedimmt |
-| `ems_brightness` | `100%` | Helligkeit nach Berührung |
+| `ems_brightness_pct` | `100` | Startwert Helligkeit (danach in HA einstellbar) |
+| `ems_dim_brightness_pct` | `15` | Startwert Helligkeit gedimmt |
+| `ems_dim_after_s` | `120` | Startwert „Dimmen nach“ in Sekunden |
+| `ems_night_brightness_pct` | `3` | Startwert Helligkeit nachts (0 = aus) |
+| `ems_night_start` / `ems_night_end` | `22:00:00` / `06:30:00` | Startwerte Nachtmodus |
 
 ## Fehlersuche
 
