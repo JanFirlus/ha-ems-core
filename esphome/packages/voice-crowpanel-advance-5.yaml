@@ -171,9 +171,7 @@ script:
       title: string
       text: string
     then:
-      - light.turn_on:
-          id: display_backlight
-          brightness: ${ems_brightness}
+      - script.execute: ems_backlight_wake
       - lvgl.label.update:
           id: ems_voice_title
           text: !lambda return title;

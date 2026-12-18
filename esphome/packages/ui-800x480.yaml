@@ -4,10 +4,14 @@
 # die Skripte ems_patch / ems_post dort.
 
 substitutions:
-  # nach so langer Zeit ohne Berührung wird das Display gedimmt
-  ems_dim_after: 120s
-  ems_dim_brightness: 15%
-  ems_brightness: 100%
+  # Startwerte der Helligkeit; danach in Home Assistant beim Gerät einstellbar
+  # (Konfiguration: Helligkeit, Gedimmt, Dimmen nach, Nachtmodus …)
+  ems_brightness_pct: "100"
+  ems_dim_brightness_pct: "15"
+  ems_dim_after_s: "120"
+  ems_night_brightness_pct: "3"
+  ems_night_start: "22:00:00"
+  ems_night_end: "06:30:00"
 
 color:
   - { id: ems_c_bg, hex: "0a1819" }
@@ -63,31 +67,108 @@ font:
       - "\U000F072A" # washing-machine (Hausgeräte)
 
 globals:
-  - id: ems_dimmed
-    type: bool
-    initial_value: "false"
+  # zuletzt gesetzte Helligkeit in Prozent (-1 = noch nichts gesetzt)
+  - id: ems_bl_applied
+    type: int
+    initial_value: "-1"
 
-# nach Berührung wieder hell
+# Uhrzeit aus Home Assistant (für den Nachtmodus)
+time:
+  - platform: homeassistant
+    id: ems_time
+
 interval:
   - interval: 2s
     then:
       - script.execute: ems_render_wifi
+  # Hintergrundbeleuchtung: hell bei Bedienung, nach „Dimmen nach“ gedimmt,
+  # nachts (Nachtmodus Beginn–Ende) auf „Helligkeit Nacht“
   - interval: 500ms
     then:
-      - if:
-          condition:
-            and:
-              - lambda: return id(ems_dimmed);
-              - not:
-                  lvgl.is_idle:
-                    timeout: 2s
-          then:
-            - lambda: id(ems_dimmed) = false;
-            - light.turn_on:
-                id: display_backlight
-                brightness: ${ems_brightness}
+      - script.execute: ems_backlight_update
+
+number:
+  - platform: template
+    id: ems_bl_normal
+    name: Helligkeit
+    icon: mdi:brightness-7
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 10
+    max_value: 100
+    step: 5
+    optimistic: true
+    restore_value: true
+    initial_value: ${ems_brightness_pct}
+  - platform: template
+    id: ems_bl_dim
+    name: Helligkeit gedimmt
+    icon: mdi:brightness-5
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 5
+    optimistic: true
+    restore_value: true
+    initial_value: ${ems_dim_brightness_pct}
+  - platform: template
+    id: ems_bl_dim_after
+    name: Dimmen nach
+    icon: mdi:timer-outline
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 10
+    max_value: 3600
+    step: 10
+    mode: box
+    optimistic: true
+    restore_value: true
+    initial_value: ${ems_dim_after_s}
+  - platform: template
+    id: ems_bl_night
+    name: Helligkeit Nacht
+    icon: mdi:weather-night
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: ${ems_night_brightness_pct}
+
+datetime:
+  - platform: template
+    id: ems_night_start
+    type: time
+    name: Nachtmodus Beginn
+    icon: mdi:weather-night
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: ${ems_night_start}
+  - platform: template
+    id: ems_night_end
+    type: time
+    name: Nachtmodus Ende
+    icon: mdi:weather-sunny
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: ${ems_night_end}
+
+switch:
+  - platform: template
+    id: ems_night_enabled
+    name: Nachtmodus
+    icon: mdi:weather-night
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
 
 lvgl:
+  id: ems_lvgl
   displays: main_display
   touchscreens: touch
   # Zeichenpuffer ins PSRAM: ESPHome legt Puffer bis 25 % in den knappen
@@ -106,13 +187,6 @@ lvgl:
     label:
       text_font: ems_font
       text_color: ems_c_text
-  on_idle:
-    - timeout: ${ems_dim_after}
-      then:
-        - lambda: id(ems_dimmed) = true;
-        - light.turn_on:
-            id: display_backlight
-            brightness: ${ems_dim_brightness}
   style_definitions:
     - id: ems_card
       bg_color: ems_c_surface
@@ -465,6 +539,37 @@ lvgl:
                     - lvgl.widget.hide: ems_wifi_kb
 
 script:
+  # Ziel-Helligkeit bestimmen und nur bei Änderung setzen
+  - id: ems_backlight_update
+    then:
+      - lambda: |-
+          bool idle = id(ems_lvgl)->is_idle((uint32_t) id(ems_bl_dim_after).state * 1000);
+          bool night = false;
+          auto now = id(ems_time).now();
+          if (id(ems_night_enabled).state && now.is_valid()) {
+            int t = now.hour * 60 + now.minute;
+            int a = id(ems_night_start).hour * 60 + id(ems_night_start).minute;
+            int b = id(ems_night_end).hour * 60 + id(ems_night_end).minute;
+            night = a <= b ? (t >= a && t < b) : (t >= a || t < b);  // über Mitternacht
+          }
+          float pct = !idle ? id(ems_bl_normal).state
+                            : (night ? id(ems_bl_night).state : id(ems_bl_dim).state);
+          int target = (int) lroundf(pct);
+          int before = id(ems_bl_applied);
+          if (target == before) return;
+          id(ems_bl_applied) = target;
+          auto call = target <= 0 ? id(display_backlight).turn_off() : id(display_backlight).turn_on();
+          if (target > 0) call.set_brightness(target / 100.0f);
+          // heller sofort, dunkler sanft über 1 s
+          call.set_transition_length(target > before ? 0 : 1000);
+          call.perform();
+
+  # „aufwecken“, z. B. bei Sprachbefehlen: zählt wie eine Berührung
+  - id: ems_backlight_wake
+    then:
+      - lambda: lv_display_trigger_activity(nullptr);
+      - script.execute: ems_backlight_update
+
   - id: ems_render_status
     then:
       - lambda: |-
