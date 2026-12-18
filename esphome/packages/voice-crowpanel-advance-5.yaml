@@ -111,20 +111,32 @@ voice_assistant:
         id: ems_voice_show
         title: "Sprachsteuerung"
         text: !lambda return message;
+  # on_idle feuert nur im Dauerbetrieb, nicht nach einem Wake-Word-Durchlauf.
+  # Darum hier: Ende abwarten (inkl. Antwort aus dem Lautsprecher), dann
+  # Verstärker aus und wieder auf das Wake-Word hören.
   on_end:
+    - wait_until:
+        condition:
+          not: voice_assistant.is_running
+        timeout: 30s
+    - script.execute: ems_voice_rearm
     - delay: 4s
     - lvgl.widget.hide: ems_voice_box
-  on_idle:
-    - lambda: |-
-        uint8_t cmd[1] = {249};         // Verstärker aus
-        id(bus_a).write(0x30, cmd, 1);
-    - if:
-        condition:
-          and:
-            - switch.is_on: ems_voice_enabled
-            - not: voice_assistant.is_running
-        then:
-          - micro_wake_word.start:
+
+# Sicherheitsnetz: falls ein Durchlauf ohne on_end abbricht (Fehler,
+# Verbindungsabbruch), spätestens nach 5 s wieder auf das Wake-Word hören
+interval:
+  - interval: 5s
+    then:
+      - if:
+          condition:
+            and:
+              - api.connected:
+              - switch.is_on: ems_voice_enabled
+              - not: voice_assistant.is_running
+              - not: micro_wake_word.is_running
+          then:
+            - script.execute: ems_voice_rearm
 
 switch:
   - platform: template
@@ -140,6 +152,20 @@ switch:
       - micro_wake_word.stop:
 
 script:
+  - id: ems_voice_rearm
+    then:
+      - lambda: |-
+          uint8_t cmd[1] = {249};         // Verstärker aus
+          id(bus_a).write(0x30, cmd, 1);
+      - if:
+          condition:
+            and:
+              - switch.is_on: ems_voice_enabled
+              - not: voice_assistant.is_running
+              - not: micro_wake_word.is_running
+          then:
+            - micro_wake_word.start:
+
   - id: ems_voice_show
     parameters:
       title: string
