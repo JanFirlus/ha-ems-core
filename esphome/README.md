@@ -77,6 +77,19 @@ ID `main_display`, ein `touchscreen` mit der ID `touch` und ein Licht
 5. Fertig: das Display meldet sich innerhalb einer Minute an und zeigt
    „Verbunden“ in der Kopfzeile.
 
+## WLAN am Display ändern
+
+Die Seite **WLAN** (untere Leiste) zeigt, ob das Display verbunden ist, mit
+welchem Netz, die IP-Adresse und die Signalstärke. Darunter lassen sich
+WLAN-Name und Passwort eintippen; **Verbinden** probiert das neue Netz 30 s
+lang und speichert es. Klappt es nicht, bleibt das bisherige WLAN.
+
+Findet das Display gar kein WLAN (z. B. Tippfehler in `secrets.yaml`), öffnet
+es nach etwa einer Minute den Hotspot **„EMS-Display“**. Mit dem Handy
+verbinden, dann öffnet sich eine Seite zur WLAN-Auswahl. Die WLAN-Seite am
+Display zeigt das ebenfalls an. In Home Assistant gibt es zusätzlich die
+Diagnose-Sensoren **WLAN**, **IP-Adresse** und **WLAN-Signal**.
+
 ## Wie die Anmeldung funktioniert
 
 1. Ohne gespeicherte Anmeldung ruft das Display in Home Assistant die Aktion
@@ -161,5 +174,12 @@ Fehler beim Kompilieren:
 | `Secret 'ems_display_api_key' not defined` (oder `wifi_ssid`, `wifi_password`) | Eintrag in `secrets.yaml` fehlt, siehe Schritt 2 |
 | `Invalid key format, please check it's using base64` | `ems_display_api_key` ist kein 32-Byte-Base64-Schlüssel, neu erzeugen |
 | Paket/Datei von GitHub nicht ladbar | ESPHome braucht beim Kompilieren Internet |
+
+Anzeige:
+
+| Problem | Abhilfe |
+|---|---|
+| Bild wandert/rollt nach oben | Ab dieser Version synchronisiert das Display jedes Bild neu. Tritt es trotzdem auf: in der Vorlage unter `substitutions` `display_pclk: 14MHz` setzen (CrowPanel Advance) |
+| Bild flackert | `display_pclk` wieder erhöhen (16MHz oder 20MHz) |
 
 Mehr im Log: ESPHome-Dashboard → Display → **Logs**, Einträge mit `[ems]`.

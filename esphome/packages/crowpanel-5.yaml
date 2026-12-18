@@ -14,6 +14,9 @@ esp32:
       CONFIG_ESP32S3_DATA_CACHE_64KB: y
       CONFIG_SPIRAM_FETCH_INSTRUCTIONS: y
       CONFIG_SPIRAM_RODATA: y
+      # RGB-Panel bei jedem Bildanfang neu synchronisieren: ohne das wandert
+      # das Bild nach oben, sobald WLAN/PSRAM kurz ausgelastet sind
+      CONFIG_LCD_RGB_RESTART_IN_VSYNC: y
 
 # GPIO19/20 sind der Touch-Bus: Log über UART0 statt USB-JTAG
 logger:
