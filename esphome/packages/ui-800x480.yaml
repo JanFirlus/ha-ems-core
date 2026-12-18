@@ -44,6 +44,23 @@ font:
     size: 38
     bpp: 4
     glyphs: " 0123456789,.-–%WkMh€ct/"
+  # Piktogramme: Material Design Icons (wie in Home Assistant)
+  - file:
+      type: web
+      url: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+    id: ems_icons
+    size: 30
+    bpp: 4
+    glyphs:
+      - "\U000F0A72" # solar-power (PV)
+      - "\U000F0D3E" # transmission-tower (Netz)
+      - "\U000F02DC" # home (Haus)
+      - "\U000F12A3" # battery-high (Speicher)
+      - "\U000F05F1" # ev-station (Laden)
+      - "\U000F1A43" # heat-pump (Wärmepumpe)
+      - "\U000F00F6" # calendar-today (Heute)
+      - "\U000F0114" # cash (Strompreis)
+      - "\U000F072A" # washing-machine (Hausgeräte)
 
 globals:
   - id: ems_dimmed
@@ -81,6 +98,14 @@ lvgl:
   bg_color: ems_c_bg
   text_font: ems_font
   text_color: ems_c_text
+  # Ohne eigenes Theme bekommen Texte in den Seiten LVGLs Standard (helles
+  # Theme: dunkle Schrift, Montserrat ohne Umlaute). Darum für jedes Label
+  # Schrift und Farbe fest vorgeben.
+  theme:
+    dark_mode: true
+    label:
+      text_font: ems_font
+      text_color: ems_c_text
   on_idle:
     - timeout: ${ems_dim_after}
       then:
@@ -184,12 +209,12 @@ lvgl:
                     flex_align_main: SPACE_BETWEEN
                     pad_row: 10
                   widgets:
-                    - !include { file: ui/tile.yaml, vars: { key: pv, title: "PV", color: ems_c_pv } }
-                    - !include { file: ui/tile.yaml, vars: { key: grid, title: "Netz", color: ems_c_grid } }
-                    - !include { file: ui/tile.yaml, vars: { key: house, title: "Haus", color: ems_c_home } }
-                    - !include { file: ui/tile.yaml, vars: { key: battery, title: "Speicher", color: ems_c_battery } }
-                    - !include { file: ui/tile.yaml, vars: { key: charge, title: "Laden", color: ems_c_loadpoint } }
-                    - !include { file: ui/tile.yaml, vars: { key: heat, title: "Wärmepumpe", color: ems_c_heatpump } }
+                    - !include { file: ui/tile.yaml, vars: { key: pv, title: "PV", color: ems_c_pv, icon: "\U000F0A72" } }
+                    - !include { file: ui/tile.yaml, vars: { key: grid, title: "Netz", color: ems_c_grid, icon: "\U000F0D3E" } }
+                    - !include { file: ui/tile.yaml, vars: { key: house, title: "Haus", color: ems_c_home, icon: "\U000F02DC" } }
+                    - !include { file: ui/tile.yaml, vars: { key: battery, title: "Speicher", color: ems_c_battery, icon: "\U000F12A3" } }
+                    - !include { file: ui/tile.yaml, vars: { key: charge, title: "Laden", color: ems_c_loadpoint, icon: "\U000F05F1" } }
+                    - !include { file: ui/tile.yaml, vars: { key: heat, title: "Wärmepumpe", color: ems_c_heatpump, icon: "\U000F1A43" } }
               - obj:
                   styles: ems_card
                   width: 230
@@ -197,9 +222,16 @@ lvgl:
                   align: TOP_RIGHT
                   widgets:
                     - label:
+                        text: "\U000F00F6"
+                        text_font: ems_icons
+                        text_color: ems_c_accent
+                        align: TOP_LEFT
+                        y: -4
+                    - label:
                         text: "Heute"
                         text_font: ems_font_title
                         align: TOP_LEFT
+                        x: 38
                     - label:
                         id: ems_today_names
                         y: 34
@@ -213,9 +245,16 @@ lvgl:
                         text_align: RIGHT
                         align: TOP_RIGHT
                     - label:
+                        text: "\U000F0114"
+                        text_font: ems_icons
+                        text_color: ems_c_accent
+                        align: TOP_LEFT
+                        y: 182
+                    - label:
                         text: "Strompreis"
                         text_font: ems_font_title
                         align: TOP_LEFT
+                        x: 38
                         y: 186
                     - label:
                         id: ems_price_now
@@ -263,9 +302,9 @@ lvgl:
                   id: ems_heat_hint
                   text_color: ems_c_muted
                   text: "Keine Wärmepumpe im EMS"
-              - !include { file: ui/info-row.yaml, vars: { id: ems_hp0 } }
-              - !include { file: ui/info-row.yaml, vars: { id: ems_hp1 } }
-              - !include { file: ui/info-row.yaml, vars: { id: ems_hp2 } }
+              - !include { file: ui/info-row.yaml, vars: { id: ems_hp0, icon: "\U000F1A43", color: ems_c_heatpump } }
+              - !include { file: ui/info-row.yaml, vars: { id: ems_hp1, icon: "\U000F1A43", color: ems_c_heatpump } }
+              - !include { file: ui/info-row.yaml, vars: { id: ems_hp2, icon: "\U000F1A43", color: ems_c_heatpump } }
           - name: "Geräte"
             id: ems_tab_appliances
             pad_all: 10
@@ -278,10 +317,10 @@ lvgl:
                   id: ems_app_hint
                   text_color: ems_c_muted
                   text: "Keine Hausgeräte im EMS"
-              - !include { file: ui/info-row.yaml, vars: { id: ems_ap0 } }
-              - !include { file: ui/info-row.yaml, vars: { id: ems_ap1 } }
-              - !include { file: ui/info-row.yaml, vars: { id: ems_ap2 } }
-              - !include { file: ui/info-row.yaml, vars: { id: ems_ap3 } }
+              - !include { file: ui/info-row.yaml, vars: { id: ems_ap0, icon: "\U000F072A", color: ems_c_accent } }
+              - !include { file: ui/info-row.yaml, vars: { id: ems_ap1, icon: "\U000F072A", color: ems_c_accent } }
+              - !include { file: ui/info-row.yaml, vars: { id: ems_ap2, icon: "\U000F072A", color: ems_c_accent } }
+              - !include { file: ui/info-row.yaml, vars: { id: ems_ap3, icon: "\U000F072A", color: ems_c_accent } }
           # Preis: Stundenbalken der nächsten 24 h (dynamischer Tarif)
           - name: "Preis"
             id: ems_tab_price

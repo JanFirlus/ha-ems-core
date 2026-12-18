@@ -1,4 +1,4 @@
-# Kachel der Übersicht (Energiefluss). vars: key, title, color
+# Kachel der Übersicht (Energiefluss). vars: key, title, color, icon (MDI-Zeichen)
 obj:
   id: ems_tile_${key}
   styles: ems_card
@@ -9,6 +9,12 @@ obj:
         text: "${title}"
         text_color: ems_c_muted
         align: TOP_LEFT
+    - label:
+        text: "${icon}"
+        text_font: ems_icons
+        text_color: ${color}
+        align: TOP_RIGHT
+        y: -4
     - label:
         id: ems_${key}_value
         text: "–"

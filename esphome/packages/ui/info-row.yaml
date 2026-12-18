@@ -1,4 +1,4 @@
-# Zeile für Wärmepumpe/Hausgerät. vars: id (z. B. ems_hp0)
+# Zeile für Wärmepumpe/Hausgerät. vars: id (z. B. ems_hp0), icon (MDI-Zeichen), color
 obj:
   id: ${id}
   styles: ems_card
@@ -14,10 +14,16 @@ obj:
         styles: ems_row
         widgets:
           - label:
+              text: "${icon}"
+              text_font: ems_icons
+              text_color: ${color}
+              align: LEFT_MID
+          - label:
               id: ${id}_name
               text_font: ems_font_title
               text: ""
               align: LEFT_MID
+              x: 40
           - label:
               id: ${id}_value
               text_font: ems_font_title
