@@ -73,7 +73,11 @@ interval:
 lvgl:
   displays: main_display
   touchscreens: touch
-  buffer_size: 25%
+  # Zeichenpuffer ins PSRAM: ESPHome legt Puffer bis 25 % in den knappen
+  # internen RAM (192 kB bei 800x480). Dann fehlt Speicher für WLAN, mDNS
+  # und Wake-Word, und das Display startet in einer Absturzschleife neu.
+  # Ab mehr als 25 % nimmt ESPHome das PSRAM.
+  buffer_size: 50%
   bg_color: ems_c_bg
   text_font: ems_font
   text_color: ems_c_text
