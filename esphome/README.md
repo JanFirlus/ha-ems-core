@@ -162,6 +162,7 @@ Assistant zeigen den Zustand:
 |---|---|
 | Warte auf Home Assistant … | Display ist nicht in HA eingebunden oder die API-Verbindung fehlt |
 | Home Assistant: … not allowed … | Schritt 4 fehlt: Aktionen für das Gerät erlauben |
+| Keine Antwort von Home Assistant / bleibt bei „Anmeldung über Home Assistant …“ | Schritt 4 fehlt: Home Assistant ignoriert Aktionen von Geräten ohne diese Erlaubnis (Hinweis unter Einstellungen → Reparaturen). Nach dem Einschalten meldet sich das Display innerhalb einer Minute an |
 | Home Assistant: … ems_core.display_login not found | Integration EMS Core älter als 0.9 |
 | Home Assistant: Dieses EMS kann noch keine Displays anmelden | EMS aktualisieren |
 | EMS nicht erreichbar | Die Adresse in der EMS-Core-Integration ist vom Display aus nicht erreichbar (z. B. `homeassistant.local`). IP-Adresse eintragen oder `ems_url` setzen |
