@@ -1,0 +1,45 @@
+# Fahrzeug mit nächster Abfahrt (Seite Laden). vars: i (0-2)
+# „Abfahrt“ öffnet den Editor (ems_dep_open in ui-800x480.yaml).
+obj:
+  id: ems_veh${i}
+  styles: ems_card
+  width: 100%
+  height: SIZE_CONTENT
+  hidden: true
+  widgets:
+    - label:
+        text: "\U000F010B"
+        text_font: ems_icons
+        text_color: ems_c_battery
+        align: LEFT_MID
+    - label:
+        id: ems_veh${i}_name
+        text_font: ems_font_title
+        text: ""
+        x: 40
+        y: -12
+        align: LEFT_MID
+    - label:
+        id: ems_veh${i}_next
+        text_color: ems_c_muted
+        text: ""
+        width: 480
+        long_mode: DOT
+        x: 40
+        y: 14
+        align: LEFT_MID
+    - button:
+        id: ems_veh${i}_btn
+        width: 210
+        height: 46
+        align: RIGHT_MID
+        bg_color: ems_c_accent
+        widgets:
+          - label:
+              text: "\U000F1974 Abfahrt"
+              text_color: ems_c_bg
+              align: CENTER
+        on_click:
+          - script.execute:
+              id: ems_dep_open
+              index: ${i}

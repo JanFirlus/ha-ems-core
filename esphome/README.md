@@ -1,11 +1,19 @@
 # EMS-Display mit ESPHome
 
 Ein Touch-Display an der Wand, das zeigt, was die EMS-Weboberfläche zeigt:
-**Übersicht** (PV, Netz, Haus, Speicher, Laden, Wärmepumpe, Tagesbilanz,
-Strompreis), **Laden** (je Ladepunkt Status mit Begründung, Fahrzeug und
-Ladestand, Ladeplan, Lademodus wählen, Pausieren/Fortsetzen), **Heizung**,
-**Geräte** (Waschmaschine & Co. mit Startplanung) und **Preis** (Stundenbalken
-der nächsten 24 h).
+**Start** (Energiefluss als Sankey, umschaltbar *Jetzt* in W und *Heute* in
+kWh, Tagesbilanz, Strompreis, Außentemperatur oben neben der Uhr), **Laden**
+(je Ladepunkt Status mit Begründung, Fahrzeug und Ladestand, Ladeplan,
+Lademodus, Pausieren/Fortsetzen; je Fahrzeug die nächste Abfahrt, mit Tag,
+Uhrzeit und Ladeziel per Plus/Minus einstellbar), **Verlauf** (PV und
+Hausverbrauch je Stunde: gemessen als Balken, Prognose als Linie; 7 Tage
+zurück und so weit voraus, wie die Prognose reicht), **Heizung**, **Geräte**
+(Waschmaschine & Co. starten, anhalten, mit Sonne oder günstig starten
+lassen, Steckdose schalten) und **Preis** (Stundenbalken der nächsten 24 h).
+
+Braucht ein EMS mit `/api/v1/integration/display` im Format 2 (ab der Version
+mit Sankey und Verlauf); ältere EMS zeigen „EMS zu alt für das Display“ bzw.
+leere Seiten Verlauf/Abfahrt.
 
 - Das Display holt seine Daten **direkt beim EMS** (alle 10 s), nicht über
   Home Assistant.
@@ -77,18 +85,28 @@ ID `main_display`, ein `touchscreen` mit der ID `touch` und ein Licht
 5. Fertig: das Display meldet sich innerhalb einer Minute an und zeigt
    „Verbunden“ in der Kopfzeile.
 
-## WLAN am Display ändern
+## WLAN und nächtliche Updates
 
-Die Seite **WLAN** (untere Leiste) zeigt, ob das Display verbunden ist, mit
-welchem Netz, die IP-Adresse und die Signalstärke. Darunter lassen sich
-WLAN-Name und Passwort eintippen; **Verbinden** probiert das neue Netz 30 s
-lang und speichert es. Klappt es nicht, bleibt das bisherige WLAN.
+Das WLAN kommt aus `wifi_ssid`/`wifi_password` in der `secrets.yaml` **des
+Rechners, der die Firmware baut**. Findet das Display kein WLAN, öffnet es nach
+etwa einer Minute den Hotspot **„EMS-Display“**: mit dem Handy verbinden, auf
+der Seite das WLAN wählen. In Home Assistant zeigen die Diagnose-Sensoren
+**WLAN**, **IP-Adresse** und **WLAN-Signal** die Verbindung.
 
-Findet das Display gar kein WLAN (z. B. Tippfehler in `secrets.yaml`), öffnet
-es nach etwa einer Minute den Hotspot **„EMS-Display“**. Mit dem Handy
-verbinden, dann öffnet sich eine Seite zur WLAN-Auswahl. Die WLAN-Seite am
-Display zeigt das ebenfalls an. In Home Assistant gibt es zusätzlich die
-Diagnose-Sensoren **WLAN**, **IP-Adresse** und **WLAN-Signal**.
+Wichtig, wenn du an zwei Stellen baust (z. B. lokal am PC und im
+ESPHome-Dashboard von Home Assistant): Die Firmware selbst lädt **nie**
+eigenständig Updates. Ein nächtliches Update kommt immer von Home Assistant
+(Automation, Blueprint oder Integration, die ESPHome-Geräte automatisch
+aktualisiert) und baut aus der YAML und den Secrets **im Dashboard**. Stehen
+dort andere oder falsche WLAN-Daten, verliert das Display nach dem Update das
+WLAN. Darum:
+
+- eine einzige Quelle: die Vorlage im ESPHome-Dashboard mit den richtigen
+  Secrets pflegen und nur dort bauen, oder
+- das Display von der automatischen Aktualisierung ausnehmen.
+
+Die Pakete werden mit `refresh: 1d` geladen: ein nächtlicher Build bringt also
+auch neue Display-Funktionen mit, sobald die Dashboard-Konfiguration stimmt.
 
 ## Helligkeit und Nachtmodus
 
@@ -197,6 +215,8 @@ Anzeige:
 | Problem | Abhilfe |
 |---|---|
 | Bild wandert/rollt nach oben | Ab dieser Version synchronisiert das Display jedes Bild neu. Tritt es trotzdem auf: in der Vorlage unter `substitutions` `display_pclk: 14MHz` setzen (CrowPanel Advance) |
+| Display nach einem Update ohne WLAN (Log: `Errno 113`, Gerät offline) | Ein automatisches Update hat mit anderen WLAN-Daten gebaut, siehe „WLAN und nächtliche Updates“. Hotspot „EMS-Display“ nutzen oder per USB neu aufspielen |
+| Wake-Word reagiert nur einmal | In HA die Diagnose-Sensoren **Wake-Word hört zu** und **Sprachassistent aktiv** ansehen. Hängt der Assistent, beendet das Display den Durchlauf nach 60 s selbst und hört wieder zu |
 | Bild flackert | `display_pclk` wieder erhöhen (16MHz oder 20MHz) |
 
 Mehr im Log: ESPHome-Dashboard → Display → **Logs**, Einträge mit `[ems]`.

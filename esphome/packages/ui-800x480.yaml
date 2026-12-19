@@ -1,4 +1,4 @@
-# Oberfläche 800x480 (LVGL): Übersicht · Laden · Heizung · Geräte · Preis · WLAN.
+# Oberfläche 800x480 (LVGL): Start (Sankey) · Laden · Verlauf · Heizung · Geräte · Preis.
 # Farben wie die EMS-Weboberfläche. Alle Werte kommen aus ems-core.yaml
 # (id(ems_body) = Antwort von /api/v1/integration/display), Befehle gehen über
 # die Skripte ems_patch / ems_post dort.
@@ -36,7 +36,41 @@ font:
     size: 18
     bpp: 4
     glyphsets: [GF_Latin_Kernel]
-    glyphs: "äöüÄÖÜß€°·–…§•"
+    glyphs: "äöüÄÖÜß€°·–…§•−"
+    # Piktogramme in Knöpfen (Material Design Icons)
+    extras:
+      - file: &mdi
+          type: web
+          url: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+        glyphs:
+          - "\U000F040A" # play
+          - "\U000F03E4" # pause
+          - "\U000F05A8" # white-balance-sunny
+          - "\U000F01AD" # currency-eur
+          - "\U000F0156" # close
+          - "\U000F06A5" # power-plug
+          - "\U000F06A6" # power-plug-off
+          - "\U000F0141" # chevron-left
+          - "\U000F0142" # chevron-right
+          - "\U000F0374" # minus
+          - "\U000F0415" # plus
+          - "\U000F01B4" # delete
+          - "\U000F012C" # check
+  # Leiste unten: Name mit Piktogramm
+  - file: "gfonts://Roboto@500"
+    id: ems_font_tab
+    size: 18
+    bpp: 4
+    glyphs: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzäöüÄÖÜß "
+    extras:
+      - file: *mdi
+        glyphs:
+          - "\U000F056E" # view-dashboard (Start)
+          - "\U000F05F1" # ev-station (Laden)
+          - "\U000F0128" # chart-bar (Verlauf)
+          - "\U000F0438" # radiator (Heizung)
+          - "\U000F072A" # washing-machine (Geräte)
+          - "\U000F01AD" # currency-eur (Preis)
   - file: "gfonts://Roboto@500"
     id: ems_font_title
     size: 22
@@ -47,7 +81,7 @@ font:
     id: ems_font_big
     size: 38
     bpp: 4
-    glyphs: " 0123456789,.-–%WkMh€ct/"
+    glyphs: " 0123456789,.-–%WkMh€ct/:"
   # Piktogramme: Material Design Icons (wie in Home Assistant)
   - file:
       type: web
@@ -65,12 +99,44 @@ font:
       - "\U000F00F6" # calendar-today (Heute)
       - "\U000F0114" # cash (Strompreis)
       - "\U000F072A" # washing-machine (Hausgeräte)
+      - "\U000F050F" # thermometer (Außentemperatur)
+      - "\U000F010B" # car (Fahrzeug)
 
 globals:
   # zuletzt gesetzte Helligkeit in Prozent (-1 = noch nichts gesetzt)
   - id: ems_bl_applied
     type: int
     initial_value: "-1"
+  # Sankey: false = Jetzt (Leistung), true = Heute (Energie)
+  - id: ems_sankey_today
+    type: bool
+    initial_value: "false"
+  # Hausgeräte: IDs und Aktion je Knopf (Gerät * 4 + Knopf)
+  - id: ems_ap_ids
+    type: std::vector<std::string>
+  - id: ems_ap_actions
+    type: std::vector<std::string>
+  # Abfahrt-Editor
+  - id: ems_dep_vehicle
+    type: std::string
+  - id: ems_dep_name
+    type: std::string
+  - id: ems_dep_id
+    type: std::string
+  - id: ems_dep_repeat
+    type: std::string
+  - id: ems_dep_weekly
+    type: bool
+    initial_value: "false"
+  - id: ems_dep_day
+    type: int
+    initial_value: "1"
+  - id: ems_dep_min
+    type: int
+    initial_value: "420"
+  - id: ems_dep_target
+    type: int
+    initial_value: "80"
 
 # Uhrzeit aus Home Assistant (für den Nachtmodus)
 time:
@@ -78,9 +144,6 @@ time:
     id: ems_time
 
 interval:
-  - interval: 2s
-    then:
-      - script.execute: ems_render_wifi
   # Hintergrundbeleuchtung: hell bei Bedienung, nach „Dimmen nach“ gedimmt,
   # nachts (Nachtmodus Beginn–Ende) auf „Helligkeit Nacht“
   - interval: 500ms
@@ -234,10 +297,27 @@ lvgl:
               id: ems_status_label
               text: "Warte auf Home Assistant …"
               text_color: ems_c_muted
-              width: 560
+              width: 440
               long_mode: DOT
               align: LEFT_MID
               x: 84
+          - label:
+              id: ems_outdoor_icon
+              text: "\U000F050F"
+              text_font: ems_icons
+              text_color: ems_c_muted
+              align: RIGHT_MID
+              x: -168
+              hidden: true
+          - label:
+              id: ems_outdoor
+              text: ""
+              text_font: ems_font_title
+              text_color: ems_c_muted
+              width: 96
+              text_align: RIGHT
+              align: RIGHT_MID
+              x: -72
           - label:
               id: ems_clock
               text: ""
@@ -257,43 +337,85 @@ lvgl:
           bg_color: ems_c_surface
           text_color: ems_c_muted
           items:
-            text_font: ems_font
+            # Schrift mit Piktogrammen (MDI) für die Leiste
+            text_font: ems_font_tab
             checked:
               text_color: ems_c_accent
               border_color: ems_c_accent
         content_style:
           bg_color: ems_c_bg
+        on_value:
+          # Verlauf beim Öffnen der Seite frisch holen
+          - if:
+              condition:
+                lambda: return tab == id(ems_tab_history);
+              then:
+                - script.execute: ems_fetch_energy
         tabs:
-          # Übersicht: Energiefluss als Kacheln, rechts Tagesbilanz und Preis
-          - name: "Übersicht"
+          # Start: Energiefluss als Sankey (Jetzt / Heute), rechts Tagesbilanz und Preis
+          - name: "\U000F056E Start"
             id: ems_tab_overview
             pad_all: 10
+            scrollable: false
             widgets:
               - obj:
-                  width: 530
-                  height: 360
+                  width: 540
+                  height: 352
                   bg_opa: TRANSP
                   border_width: 0
                   pad_all: 0
                   align: TOP_LEFT
-                  scrollbar_mode: "OFF"
-                  layout:
-                    type: FLEX
-                    flex_flow: ROW_WRAP
-                    flex_align_main: SPACE_BETWEEN
-                    pad_row: 10
+                  scrollable: false
                   widgets:
-                    - !include { file: ui/tile.yaml, vars: { key: pv, title: "PV", color: ems_c_pv, icon: "\U000F0A72" } }
-                    - !include { file: ui/tile.yaml, vars: { key: grid, title: "Netz", color: ems_c_grid, icon: "\U000F0D3E" } }
-                    - !include { file: ui/tile.yaml, vars: { key: house, title: "Haus", color: ems_c_home, icon: "\U000F02DC" } }
-                    - !include { file: ui/tile.yaml, vars: { key: battery, title: "Speicher", color: ems_c_battery, icon: "\U000F12A3" } }
-                    - !include { file: ui/tile.yaml, vars: { key: charge, title: "Laden", color: ems_c_loadpoint, icon: "\U000F05F1" } }
-                    - !include { file: ui/tile.yaml, vars: { key: heat, title: "Wärmepumpe", color: ems_c_heatpump, icon: "\U000F1A43" } }
+                    - label:
+                        text: "Energiefluss"
+                        text_font: ems_font_title
+                        align: TOP_LEFT
+                        y: 4
+                    - button:
+                        id: ems_sankey_now_btn
+                        width: 96
+                        height: 34
+                        align: TOP_RIGHT
+                        x: -104
+                        bg_color: ems_c_accent
+                        widgets:
+                          - label: { id: ems_sankey_now_label, text: "Jetzt", text_color: ems_c_bg, align: CENTER }
+                        on_click:
+                          - lambda: id(ems_sankey_today) = false;
+                          - script.execute: ems_draw_sankey
+                    - button:
+                        id: ems_sankey_today_btn
+                        width: 96
+                        height: 34
+                        align: TOP_RIGHT
+                        bg_color: ems_c_surface2
+                        widgets:
+                          - label: { id: ems_sankey_today_label, text: "Heute", align: CENTER }
+                        on_click:
+                          - lambda: id(ems_sankey_today) = true;
+                          - script.execute: ems_draw_sankey
+                    # Bänder werden direkt in den Puffer gezeichnet (ems_draw_sankey),
+                    # Beschriftung als Labels darüber
+                    - canvas:
+                        id: ems_sankey
+                        x: 0
+                        y: 44
+                        width: 540
+                        height: 308
+                        transparent: false
+                    - label:
+                        id: ems_sankey_empty
+                        text: "Noch keine Messwerte"
+                        text_color: ems_c_muted
+                        align: CENTER
+                        hidden: true
               - obj:
                   styles: ems_card
-                  width: 230
-                  height: 360
+                  width: 220
+                  height: 352
                   align: TOP_RIGHT
+                  scrollable: false
                   widgets:
                     - label:
                         text: "\U000F00F6"
@@ -345,8 +467,9 @@ lvgl:
                         text_color: ems_c_muted
                         align: TOP_LEFT
                         y: 252
-          # Laden: je Ladepunkt Status, Fahrzeug, Plan, Lademodus, Pause
-          - name: "Laden"
+          # Laden: je Ladepunkt Status, Fahrzeug, Plan, Lademodus, Pause;
+          # darunter Fahrzeuge mit nächster Abfahrt (einstellbar)
+          - name: "\U000F05F1 Laden"
             id: ems_tab_charge
             pad_all: 10
             layout:
@@ -360,11 +483,69 @@ lvgl:
                   long_mode: WRAP
                   text_color: ems_c_muted
                   text: "Keine Ladepunkte im EMS"
+              - !include { file: ui/vehicle-row.yaml, vars: { i: 0 } }
+              - !include { file: ui/vehicle-row.yaml, vars: { i: 1 } }
+              - !include { file: ui/vehicle-row.yaml, vars: { i: 2 } }
               - !include { file: ui/point-card.yaml, vars: { i: 0 } }
               - !include { file: ui/point-card.yaml, vars: { i: 1 } }
               - !include { file: ui/point-card.yaml, vars: { i: 2 } }
               - !include { file: ui/point-card.yaml, vars: { i: 3 } }
-          - name: "Heizung"
+          # Verlauf: PV und Hausverbrauch je Stunde, gemessen (Balken) und
+          # Prognose (Linie), Tage vor- und zurückblättern
+          - name: "\U000F0128 Verlauf"
+            id: ems_tab_history
+            pad_all: 10
+            scrollable: false
+            widgets:
+              - button:
+                  id: ems_hist_prev
+                  width: 56
+                  height: 40
+                  align: TOP_LEFT
+                  bg_color: ems_c_surface2
+                  widgets:
+                    - label: { text: "\U000F0141", align: CENTER }
+                  on_click:
+                    - lambda: id(ems_energy_offset) -= 1;
+                    - script.execute: ems_fetch_energy
+              - label:
+                  id: ems_hist_title
+                  text: "Heute"
+                  text_font: ems_font_title
+                  align: TOP_LEFT
+                  x: 68
+                  y: 8
+              - button:
+                  id: ems_hist_next
+                  width: 56
+                  height: 40
+                  align: TOP_LEFT
+                  x: 230
+                  bg_color: ems_c_surface2
+                  widgets:
+                    - label: { text: "\U000F0142", align: CENTER }
+                  on_click:
+                    - lambda: id(ems_energy_offset) += 1;
+                    - script.execute: ems_fetch_energy
+              - label:
+                  id: ems_hist_sum
+                  text: ""
+                  text_align: RIGHT
+                  align: TOP_RIGHT
+              - canvas:
+                  id: ems_hist
+                  x: 0
+                  y: 50
+                  width: 780
+                  height: 268
+                  transparent: false
+              - label:
+                  id: ems_hist_legend
+                  text: ""
+                  text_color: ems_c_muted
+                  align: BOTTOM_LEFT
+                  y: 4
+          - name: "\U000F0438 Heizung"
             id: ems_tab_heat
             pad_all: 10
             layout:
@@ -379,7 +560,7 @@ lvgl:
               - !include { file: ui/info-row.yaml, vars: { id: ems_hp0, icon: "\U000F1A43", color: ems_c_heatpump } }
               - !include { file: ui/info-row.yaml, vars: { id: ems_hp1, icon: "\U000F1A43", color: ems_c_heatpump } }
               - !include { file: ui/info-row.yaml, vars: { id: ems_hp2, icon: "\U000F1A43", color: ems_c_heatpump } }
-          - name: "Geräte"
+          - name: "\U000F072A Geräte"
             id: ems_tab_appliances
             pad_all: 10
             layout:
@@ -391,12 +572,12 @@ lvgl:
                   id: ems_app_hint
                   text_color: ems_c_muted
                   text: "Keine Hausgeräte im EMS"
-              - !include { file: ui/info-row.yaml, vars: { id: ems_ap0, icon: "\U000F072A", color: ems_c_accent } }
-              - !include { file: ui/info-row.yaml, vars: { id: ems_ap1, icon: "\U000F072A", color: ems_c_accent } }
-              - !include { file: ui/info-row.yaml, vars: { id: ems_ap2, icon: "\U000F072A", color: ems_c_accent } }
-              - !include { file: ui/info-row.yaml, vars: { id: ems_ap3, icon: "\U000F072A", color: ems_c_accent } }
+              - !include { file: ui/appliance-row.yaml, vars: { i: 0 } }
+              - !include { file: ui/appliance-row.yaml, vars: { i: 1 } }
+              - !include { file: ui/appliance-row.yaml, vars: { i: 2 } }
+              - !include { file: ui/appliance-row.yaml, vars: { i: 3 } }
           # Preis: Stundenbalken der nächsten 24 h (dynamischer Tarif)
-          - name: "Preis"
+          - name: "\U000F01AD Preis"
             id: ems_tab_price
             pad_all: 10
             widgets:
@@ -421,122 +602,230 @@ lvgl:
                   pad_all: 0
                   scrollbar_mode: "OFF"
 
-          # WLAN: Verbindungsstatus und Zugangsdaten am Display ändern
-          - name: "WLAN"
-            id: ems_tab_wifi
-            pad_all: 10
-            scrollable: false
-            widgets:
-              - obj:
-                  styles: ems_card
-                  x: 0
-                  y: 0
-                  width: 370
-                  height: 176
-                  scrollable: false
-                  layout:
-                    type: FLEX
-                    flex_flow: COLUMN
-                    pad_row: 6
-                  widgets:
-                    - label:
-                        text: "Verbindung"
-                        text_font: ems_font_title
-                    - label:
-                        id: ems_wifi_state
-                        text: "…"
-                        width: 100%
-                        long_mode: DOT
-                    - label:
-                        id: ems_wifi_ip
-                        text: ""
-                        text_color: ems_c_muted
-                    - label:
-                        id: ems_wifi_rssi
-                        text: ""
-                        text_color: ems_c_muted
-                    - label:
-                        id: ems_wifi_msg
-                        text: ""
-                        text_color: ems_c_accent
-                        width: 100%
-                        long_mode: WRAP
-              - obj:
-                  styles: ems_card
-                  x: 384
-                  y: 0
-                  width: 396
-                  height: 176
-                  scrollable: false
-                  widgets:
-                    - label:
-                        text: "WLAN ändern"
-                        text_font: ems_font_title
-                        x: 0
-                        y: 0
-                    - textarea:
-                        id: ems_wifi_ssid_ta
-                        x: 0
-                        y: 32
-                        width: 372
-                        height: 42
-                        one_line: true
-                        max_length: 32
-                        placeholder_text: "WLAN-Name"
-                        on_focus:
-                          - lvgl.keyboard.update:
-                              id: ems_wifi_kb
-                              textarea: ems_wifi_ssid_ta
-                          - lvgl.widget.show: ems_wifi_kb
-                    - textarea:
-                        id: ems_wifi_pw_ta
-                        x: 0
-                        y: 80
-                        width: 250
-                        height: 42
-                        one_line: true
-                        password_mode: true
-                        max_length: 64
-                        placeholder_text: "Passwort"
-                        on_focus:
-                          - lvgl.keyboard.update:
-                              id: ems_wifi_kb
-                              textarea: ems_wifi_pw_ta
-                          - lvgl.widget.show: ems_wifi_kb
-                    - button:
-                        id: ems_wifi_connect
-                        x: 260
-                        y: 80
-                        width: 112
-                        height: 42
-                        bg_color: ems_c_accent
-                        widgets:
-                          - label:
-                              text: "Verbinden"
-                              text_color: ems_c_bg
-                              align: CENTER
-                        on_click:
-                          - lvgl.widget.hide: ems_wifi_kb
-                          - script.execute: ems_wifi_apply
-                    - label:
-                        text: "Bei Fehler bleibt das bisherige WLAN."
-                        text_color: ems_c_muted
-                        x: 0
-                        y: 130
-              - keyboard:
-                  id: ems_wifi_kb
-                  hidden: true
-                  mode: TEXT_LOWER
-                  textarea: ems_wifi_ssid_ta
-                  # Montserrat enthält die Tastatur-Symbole (Löschen, OK, …)
-                  text_font: montserrat_18
-                  width: 780
-                  height: 180
-                  align: BOTTOM_MID
-                  on_ready:
-                    - lvgl.widget.hide: ems_wifi_kb
-                  on_cancel:
-                    - lvgl.widget.hide: ems_wifi_kb
+    # --- Abfahrt einstellen (über allem, ausgeblendet) ----------------------
+    - obj:
+        id: ems_dep_overlay
+        hidden: true
+        x: 0
+        y: 0
+        width: 800
+        height: 480
+        radius: 0
+        border_width: 0
+        bg_color: 0x000000
+        bg_opa: 60%
+        scrollable: false
+        widgets:
+          - obj:
+              styles: ems_card
+              width: 660
+              height: 420
+              align: CENTER
+              bg_color: ems_c_surface
+              border_color: ems_c_accent
+              border_width: 2
+              pad_all: 16
+              scrollable: false
+              widgets:
+                - label:
+                    id: ems_dep_title
+                    text: "Abfahrt"
+                    text_font: ems_font_title
+                    text_color: ems_c_accent
+                    align: TOP_LEFT
+                - label:
+                    id: ems_dep_msg
+                    text: ""
+                    text_color: ems_c_muted
+                    align: TOP_RIGHT
+                    width: 330
+                    long_mode: DOT
+                    text_align: RIGHT
+                # Tag
+                - label: { text: "Tag", text_color: ems_c_muted, align: TOP_LEFT, y: 58 }
+                - button:
+                    id: ems_dep_day_minus
+                    width: 64
+                    height: 48
+                    align: TOP_LEFT
+                    x: 110
+                    y: 46
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { text: "\U000F0141", align: CENTER }
+                    on_click:
+                      - lambda: if (id(ems_dep_day) > 0) id(ems_dep_day) -= 1;
+                      - script.execute: ems_dep_render
+                - label:
+                    id: ems_dep_day_label
+                    text: ""
+                    text_font: ems_font_title
+                    width: 300
+                    text_align: CENTER
+                    align: TOP_LEFT
+                    x: 182
+                    y: 58
+                - button:
+                    id: ems_dep_day_plus
+                    width: 64
+                    height: 48
+                    align: TOP_LEFT
+                    x: 490
+                    y: 46
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { text: "\U000F0142", align: CENTER }
+                    on_click:
+                      - lambda: if (id(ems_dep_day) < 6) id(ems_dep_day) += 1;
+                      - script.execute: ems_dep_render
+                # Uhrzeit: ±1 h und ±15 min
+                - label: { text: "Uhrzeit", text_color: ems_c_muted, align: TOP_LEFT, y: 140 }
+                - button:
+                    width: 76
+                    height: 56
+                    align: TOP_LEFT
+                    x: 110
+                    y: 124
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { text: "−1 h", align: CENTER }
+                    on_click:
+                      - lambda: id(ems_dep_min) = (id(ems_dep_min) + 1440 - 60) % 1440;
+                      - script.execute: ems_dep_render
+                - button:
+                    width: 76
+                    height: 56
+                    align: TOP_LEFT
+                    x: 192
+                    y: 124
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { text: "−15", align: CENTER }
+                    on_click:
+                      - lambda: id(ems_dep_min) = (id(ems_dep_min) + 1440 - 15) % 1440;
+                      - script.execute: ems_dep_render
+                - label:
+                    id: ems_dep_time_label
+                    text: "07:00"
+                    text_font: ems_font_big
+                    width: 120
+                    text_align: CENTER
+                    align: TOP_LEFT
+                    x: 272
+                    y: 128
+                - button:
+                    width: 76
+                    height: 56
+                    align: TOP_LEFT
+                    x: 396
+                    y: 124
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { text: "+15", align: CENTER }
+                    on_click:
+                      - lambda: id(ems_dep_min) = (id(ems_dep_min) + 15) % 1440;
+                      - script.execute: ems_dep_render
+                - button:
+                    width: 76
+                    height: 56
+                    align: TOP_LEFT
+                    x: 478
+                    y: 124
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { text: "+1 h", align: CENTER }
+                    on_click:
+                      - lambda: id(ems_dep_min) = (id(ems_dep_min) + 60) % 1440;
+                      - script.execute: ems_dep_render
+                # Ladeziel: Schieber in 5-%-Schritten, dazu −/+
+                - label: { text: "Ladeziel", text_color: ems_c_muted, align: TOP_LEFT, y: 224 }
+                - button:
+                    width: 56
+                    height: 48
+                    align: TOP_LEFT
+                    x: 110
+                    y: 212
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { text: "\U000F0374", align: CENTER }
+                    on_click:
+                      - lambda: id(ems_dep_target) = std::max(10, id(ems_dep_target) - 5);
+                      - script.execute: ems_dep_render
+                - slider:
+                    id: ems_dep_slider
+                    width: 240
+                    align: TOP_LEFT
+                    x: 186
+                    y: 230
+                    min_value: 10
+                    max_value: 100
+                    value: 80
+                    indicator:
+                      bg_color: ems_c_battery
+                    knob:
+                      bg_color: ems_c_accent
+                    on_value:
+                      - lambda: id(ems_dep_target) = (int) (lroundf(x / 5.0f) * 5);
+                      - script.execute: ems_dep_render
+                - button:
+                    width: 56
+                    height: 48
+                    align: TOP_LEFT
+                    x: 446
+                    y: 212
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { text: "\U000F0415", align: CENTER }
+                    on_click:
+                      - lambda: id(ems_dep_target) = std::min(100, id(ems_dep_target) + 5);
+                      - script.execute: ems_dep_render
+                - label:
+                    id: ems_dep_target_label
+                    text: "80 %"
+                    text_font: ems_font_title
+                    align: TOP_LEFT
+                    x: 520
+                    y: 222
+                - label:
+                    id: ems_dep_hint
+                    text: ""
+                    text_color: ems_c_muted
+                    width: 620
+                    long_mode: WRAP
+                    align: TOP_LEFT
+                    y: 280
+                # Knöpfe
+                - button:
+                    id: ems_dep_delete
+                    width: 150
+                    height: 52
+                    align: BOTTOM_LEFT
+                    bg_color: ems_c_surface2
+                    border_color: ems_c_danger
+                    border_width: 1
+                    widgets:
+                      - label: { text: "\U000F01B4 Löschen", text_color: ems_c_danger, align: CENTER }
+                    on_click:
+                      - script.execute: { id: ems_dep_save, remove: true }
+                - button:
+                    width: 160
+                    height: 52
+                    align: BOTTOM_RIGHT
+                    x: -186
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { text: "Abbrechen", align: CENTER }
+                    on_click:
+                      - lvgl.widget.hide: ems_dep_overlay
+                - button:
+                    width: 170
+                    height: 52
+                    align: BOTTOM_RIGHT
+                    bg_color: ems_c_accent
+                    widgets:
+                      - label: { text: "\U000F012C Speichern", text_color: ems_c_bg, align: CENTER }
+                    on_click:
+                      - script.execute: { id: ems_dep_save, remove: false }
 
 script:
   # Ziel-Helligkeit bestimmen und nur bei Änderung setzen
@@ -608,33 +897,17 @@ script:
 
           set(id(ems_clock), txt(doc["time"]));
           bool stale = doc["flow"]["stale"] | false;
-          id(ems_set_status).execute(stale ? "Verbunden · Messwerte veraltet" : "Verbunden", !stale);
+          if ((int32_t) (id(ems_msg_until) - millis()) <= 0)
+            id(ems_set_status).execute(stale ? "Verbunden · Messwerte veraltet" : "Verbunden", !stale);
 
-          // --- Übersicht --------------------------------------------------------
-          JsonObjectConst f = doc["flow"];
-          set(id(ems_pv_value), watt(f["pv_w"]));
-          set(id(ems_grid_value), watt(f["grid_w"]));
-          if (f["grid_w"].isNull()) set(id(ems_grid_sub), "");
-          else set(id(ems_grid_sub), f["grid_w"].as<double>() < -20 ? "Einspeisung"
-                                       : f["grid_w"].as<double>() > 20 ? "Bezug" : "ausgeglichen");
-          lv_obj_set_style_text_color(id(ems_grid_value),
-              lv_color_hex(!f["grid_w"].isNull() && f["grid_w"].as<double>() < -20 ? 0xc2911a : 0x6b7886), LV_PART_MAIN);
-          set(id(ems_house_value), watt(f["house_w"]));
-          set(id(ems_battery_value), watt(f["battery_w"]));
-          {
-            std::string sub;
-            if (!f["soc"].isNull()) sub = de(f["soc"].as<double>(), 0) + " %";
-            if (!f["battery_w"].isNull()) {
-              double b = f["battery_w"].as<double>();
-              if (b > 20) sub += sub.empty() ? "lädt" : " · lädt";
-              else if (b < -20) sub += sub.empty() ? "entlädt" : " · entlädt";
-            }
-            set(id(ems_battery_sub), sub);
+          // --- Start: Außentemperatur und Sankey ---------------------------------
+          if (doc["outdoor_c"].isNull()) {
+            set(id(ems_outdoor), "");
+          } else {
+            set(id(ems_outdoor), de(doc["outdoor_c"].as<double>(), 1) + " °C");
           }
-          set(id(ems_charge_value), watt(f["charge_w"]));
-          set(id(ems_heat_value), watt(f["heat_w"]));
-          show(id(ems_tile_battery), !(f["battery_w"].isNull() && f["soc"].isNull()));
-          show(id(ems_tile_heat), !f["heat_w"].isNull());
+          show(id(ems_outdoor_icon), !doc["outdoor_c"].isNull());
+          id(ems_draw_sankey).execute();
 
           JsonObjectConst t = doc["today"];
           if (t.isNull()) {
@@ -744,6 +1017,35 @@ script:
           else if (!id(ems_can_control)) set(id(ems_charge_hint), txt(doc["control_hint"]));
           show(id(ems_charge_hint), n == 0 || !id(ems_can_control));
 
+          // --- Fahrzeuge mit nächster Abfahrt -------------------------------------
+          lv_obj_t *veh[3] = {id(ems_veh0), id(ems_veh1), id(ems_veh2)};
+          lv_obj_t *veh_name[3] = {id(ems_veh0_name), id(ems_veh1_name), id(ems_veh2_name)};
+          lv_obj_t *veh_next[3] = {id(ems_veh0_next), id(ems_veh1_next), id(ems_veh2_next)};
+          n = 0;
+          if (doc["vehicles"].is<JsonArrayConst>()) {
+            for (JsonObjectConst v : doc["vehicles"].as<JsonArrayConst>()) {
+              if (n >= 3) break;
+              show(veh[n], true);
+              std::string name = txt(v["name"]);
+              if (!v["soc"].isNull()) name += " · " + de(v["soc"].as<double>(), 0) + " %";
+              set(veh_name[n], name);
+              JsonObjectConst nx = v["next"];
+              std::string next;
+              if (nx.isNull()) {
+                next = "Keine Abfahrt geplant";
+              } else {
+                next = "Nächste Abfahrt " + txt(nx["text"]);
+                std::string rep = txt(nx["repeat"]);
+                if (!rep.empty()) next += " · " + rep;
+              }
+              std::string point = txt(v["point"]);
+              if (!point.empty()) next += " · an " + point;
+              set(veh_next[n], next);
+              n++;
+            }
+          }
+          for (size_t k = n; k < 3; k++) show(veh[k], false);
+
           // --- Heizung -----------------------------------------------------------
           lv_obj_t *hp[3] = {id(ems_hp0), id(ems_hp1), id(ems_hp2)};
           lv_obj_t *hp_name[3] = {id(ems_hp0_name), id(ems_hp1_name), id(ems_hp2_name)};
@@ -768,23 +1070,71 @@ script:
           for (size_t k = n; k < 3; k++) show(hp[k], false);
           show(id(ems_heat_hint), n == 0);
 
-          // --- Hausgeräte ----------------------------------------------------------
+          // --- Hausgeräte: Status und passende Knöpfe ------------------------------
           lv_obj_t *ap[4] = {id(ems_ap0), id(ems_ap1), id(ems_ap2), id(ems_ap3)};
           lv_obj_t *ap_name[4] = {id(ems_ap0_name), id(ems_ap1_name), id(ems_ap2_name), id(ems_ap3_name)};
           lv_obj_t *ap_val[4] = {id(ems_ap0_value), id(ems_ap1_value), id(ems_ap2_value), id(ems_ap3_value)};
           lv_obj_t *ap_txt[4] = {id(ems_ap0_text), id(ems_ap1_text), id(ems_ap2_text), id(ems_ap3_text)};
           lv_obj_t *ap_sub[4] = {id(ems_ap0_sub), id(ems_ap1_sub), id(ems_ap2_sub), id(ems_ap3_sub)};
+          lv_obj_t *ap_btns[4] = {id(ems_ap0_btns), id(ems_ap1_btns), id(ems_ap2_btns), id(ems_ap3_btns)};
+          lv_obj_t *ap_b[16] = {id(ems_ap0_b0), id(ems_ap0_b1), id(ems_ap0_b2), id(ems_ap0_b3),
+                                id(ems_ap1_b0), id(ems_ap1_b1), id(ems_ap1_b2), id(ems_ap1_b3),
+                                id(ems_ap2_b0), id(ems_ap2_b1), id(ems_ap2_b2), id(ems_ap2_b3),
+                                id(ems_ap3_b0), id(ems_ap3_b1), id(ems_ap3_b2), id(ems_ap3_b3)};
+          lv_obj_t *ap_bl[16] = {id(ems_ap0_b0_label), id(ems_ap0_b1_label), id(ems_ap0_b2_label), id(ems_ap0_b3_label),
+                                 id(ems_ap1_b0_label), id(ems_ap1_b1_label), id(ems_ap1_b2_label), id(ems_ap1_b3_label),
+                                 id(ems_ap2_b0_label), id(ems_ap2_b1_label), id(ems_ap2_b2_label), id(ems_ap2_b3_label),
+                                 id(ems_ap3_b0_label), id(ems_ap3_b1_label), id(ems_ap3_b2_label), id(ems_ap3_b3_label)};
+          std::vector<std::string> ap_ids;
+          std::vector<std::string> ap_acts(16);
           n = 0;
           for (JsonObjectConst a : doc["appliances"].as<JsonArrayConst>()) {
             if (n >= 4) break;
+            ap_ids.push_back(txt(a["id"]));
             show(ap[n], true);
             set(ap_name[n], txt(a["name"]));
             set(ap_val[n], a["power_w"].isNull() ? std::string("") : watt(a["power_w"]));
             set(ap_txt[n], txt(a["text"]));
-            show(ap_sub[n], false);
+            bool api = a["api"] | false, running = a["running"] | false, can_start = a["can_start"] | false;
+            std::string plan = txt(a["plan"]), hint = txt(a["hint"]);
+            std::vector<std::pair<std::string, std::string>> btn;
+            std::string sub;
+            if (api) {
+              if (running) {
+                btn.push_back({"\U000F03E4 Pause", "pause"});
+              } else if (!plan.empty()) {
+                btn.push_back({"\U000F0156 Planung aufheben", "plan_cancel"});
+              } else {
+                if (can_start) btn.push_back({"\U000F040A Jetzt starten", "start"});
+                btn.push_back({"\U000F05A8 Mit Sonne", "plan_pv"});
+                btn.push_back({"\U000F01AD Günstig", "plan_optimal"});
+                if (!can_start) sub = "Zum Starten an der Maschine Fernstart einschalten.";
+              }
+            } else {
+              sub = hint.empty() ? std::string("Ohne Hersteller-Zugang: an der Maschine starten.")
+                                 : "Empfehlung: " + hint + " · an der Maschine starten.";
+            }
+            if (!a["plug"].isNull()) {
+              bool on = a["plug"].as<bool>();
+              btn.push_back(on ? std::make_pair(std::string("\U000F06A6 Steckdose aus"), std::string("plug_off"))
+                               : std::make_pair(std::string("\U000F06A5 Steckdose an"), std::string("plug_on")));
+            }
+            set(ap_sub[n], sub);
+            show(ap_sub[n], !sub.empty());
+            for (size_t k = 0; k < 4; k++) {
+              bool on = k < btn.size();
+              show(ap_b[n * 4 + k], on);
+              if (on) {
+                set(ap_bl[n * 4 + k], btn[k].first);
+                ap_acts[n * 4 + k] = btn[k].second;
+              }
+            }
+            show(ap_btns[n], !btn.empty());
             n++;
           }
           for (size_t k = n; k < 4; k++) show(ap[k], false);
+          id(ems_ap_ids) = ap_ids;
+          id(ems_ap_actions) = ap_acts;
           show(id(ems_app_hint), n == 0);
 
           // --- Preis: Stundenbalken ------------------------------------------------
@@ -846,66 +1196,398 @@ script:
             set(id(ems_price_range), "");
             set(id(ems_price_title), pr["dynamic"] | false ? "Strompreis: noch keine Preise" : "Strompreis: fester Tarif");
           }
-  # WLAN-Seite aktualisieren (alle 2 s, siehe interval unten)
-  - id: ems_render_wifi
+  # --- Sankey: Energiefluss Jetzt (W) oder Heute (kWh) ----------------------
+  - id: ems_draw_sankey
     then:
       - lambda: |-
-          auto *w = wifi::global_wifi_component;
-          char buf[96];
-          if (w->is_connected()) {
-            snprintf(buf, sizeof(buf), "Verbunden mit %s", id(ems_wifi_ssid_info).state.c_str());
-            lv_label_set_text(id(ems_wifi_state), buf);
-            snprintf(buf, sizeof(buf), "IP-Adresse: %s", id(ems_wifi_ip_info).state.c_str());
-            lv_label_set_text(id(ems_wifi_ip), buf);
-            int rssi = w->wifi_rssi();
-            const char *q = rssi >= -60 ? "gut" : rssi >= -70 ? "mittel" : "schwach";
-            snprintf(buf, sizeof(buf), "Signal: %d dBm (%s)", rssi, q);
-            lv_label_set_text(id(ems_wifi_rssi), buf);
-          } else {
-            lv_label_set_text(id(ems_wifi_state), "Nicht verbunden");
-            lv_label_set_text(id(ems_wifi_ip), w->is_ap_active()
-                ? "Hotspot „EMS-Display“ aktiv: mit dem Handy verbinden und WLAN wählen"
-                : "Suche WLAN …");
-            lv_label_set_text(id(ems_wifi_rssi), "");
-          }
-          lv_obj_set_style_text_color(id(ems_wifi_state),
-              lv_color_hex(w->is_connected() ? 0x25b366 : 0xef5a5a), LV_PART_MAIN);
-          // Feld mit dem aktuellen WLAN vorbelegen, solange niemand tippt
-          if (!lv_obj_has_state(id(ems_wifi_ssid_ta), LV_STATE_FOCUSED) &&
-              strlen(lv_textarea_get_text(id(ems_wifi_ssid_ta))) == 0 &&
-              !id(ems_wifi_ssid_info).state.empty())
-            lv_textarea_set_text(id(ems_wifi_ssid_ta), id(ems_wifi_ssid_info).state.c_str());
+          if (id(ems_body).empty()) return;
+          JsonDocument doc = json::parse_json(id(ems_body));
+          bool today = id(ems_sankey_today);
+          lv_obj_set_style_bg_color(id(ems_sankey_now_btn), lv_color_hex(today ? 0x153134 : 0xe6b95c), LV_PART_MAIN);
+          lv_obj_set_style_text_color(id(ems_sankey_now_label), lv_color_hex(today ? 0xeef0e8 : 0x0a1819), LV_PART_MAIN);
+          lv_obj_set_style_bg_color(id(ems_sankey_today_btn), lv_color_hex(today ? 0xe6b95c : 0x153134), LV_PART_MAIN);
+          lv_obj_set_style_text_color(id(ems_sankey_today_label), lv_color_hex(today ? 0x0a1819 : 0xeef0e8), LV_PART_MAIN);
+          JsonArrayConst links = today ? doc["today"]["flows"].as<JsonArrayConst>()
+                                       : doc["flow"]["links"].as<JsonArrayConst>();
 
-  - id: ems_wifi_apply
-    mode: single
+          struct Node { const char *key; const char *name; uint32_t color; double sum; float y; float h; float off; };
+          Node src[3] = {{"pv", "PV", 0x25b366, 0, 0, 0, 0}, {"battery", "Speicher", 0x3f95ec, 0, 0, 0, 0},
+                         {"grid", "Netz", 0x6b7886, 0, 0, 0, 0}};
+          Node dst[6] = {{"home", "Haus", 0xc3ccd6, 0, 0, 0, 0}, {"heatpump", "Wärmepumpe", 0xe5684b, 0, 0, 0, 0},
+                         {"water_heater", "Warmwasser", 0xe59a4b, 0, 0, 0, 0}, {"loadpoint", "Laden", 0xa07af0, 0, 0, 0, 0},
+                         {"battery", "Speicher", 0x3f95ec, 0, 0, 0, 0}, {"grid", "Einspeisung", 0xc2911a, 0, 0, 0, 0}};
+          struct Link { int s; int d; double v; };
+          std::vector<Link> ls;
+          for (JsonArrayConst l : links) {
+            std::string a = l[0] | "", b = l[1] | "";
+            double v = l[2] | 0.0;
+            int si = -1, di = -1;
+            for (int k = 0; k < 3; k++) if (a == src[k].key) si = k;
+            for (int k = 0; k < 6; k++) if (b == dst[k].key) di = k;
+            if (si < 0 || di < 0 || v <= 0) continue;
+            ls.push_back({si, di, v});
+            src[si].sum += v;
+            dst[di].sum += v;
+          }
+
+          lv_obj_t *cv = id(ems_sankey);
+          lv_draw_buf_t *buf = lv_canvas_get_draw_buf(cv);
+          const int W = buf->header.w, H = buf->header.h;
+          const uint32_t stride = buf->header.stride;
+          uint8_t *base = (uint8_t *) buf->data;
+          auto to565 = [](uint32_t c) -> uint16_t {
+            return ((c >> 8) & 0xF800) | ((c >> 5) & 0x07E0) | ((c >> 3) & 0x001F);
+          };
+          const uint16_t bg = to565(0x0a1819);
+          for (int y = 0; y < H; y++) {
+            uint16_t *row = (uint16_t *) (base + y * stride);
+            for (int x = 0; x < W; x++) row[x] = bg;
+          }
+          auto blend = [&](int x, int y, uint32_t c, float a) {
+            if (x < 0 || y < 0 || x >= W || y >= H || a <= 0.0f) return;
+            uint16_t *p = (uint16_t *) (base + y * stride) + x;
+            uint16_t o = *p;
+            int r0 = (o >> 8) & 0xF8, g0 = (o >> 3) & 0xFC, b0 = (o << 3) & 0xF8;
+            int r1 = (c >> 16) & 0xFF, g1 = (c >> 8) & 0xFF, b1 = c & 0xFF;
+            if (a > 1.0f) a = 1.0f;
+            uint32_t r = r0 + (int) ((r1 - r0) * a), g = g0 + (int) ((g1 - g0) * a), b = b0 + (int) ((b1 - b0) * a);
+            *p = to565((r << 16) | (g << 8) | b);
+          };
+
+          // Beschriftung: Labels über dem Canvas (einmal anlegen)
+          static lv_obj_t *lab[9] = {nullptr};
+          lv_obj_t *box = lv_obj_get_parent(cv);
+          const int CY = lv_obj_get_y(cv);
+          if (lab[0] == nullptr) {
+            for (int k = 0; k < 9; k++) {
+              lab[k] = lv_label_create(box);
+              lv_obj_set_style_text_font(lab[k], id(ems_font)->get_lv_font(), LV_PART_MAIN);
+              lv_obj_set_style_text_line_space(lab[k], -2, LV_PART_MAIN);
+            }
+          }
+          for (int k = 0; k < 9; k++) lv_obj_set_hidden(lab[k], true);
+
+          double total = 0, sl = 0, sr = 0;
+          int nl = 0, nr = 0;
+          for (auto &n : src) if (n.sum > 0) { sl += n.sum; nl++; }
+          for (auto &n : dst) if (n.sum > 0) { sr += n.sum; nr++; }
+          total = std::max(sl, sr);
+          lv_obj_set_hidden(id(ems_sankey_empty), total > 0);
+          if (total <= 0) { lv_obj_invalidate(cv); return; }
+
+          const int LW = 118, RW = 128, BW = 12, GAP = 12;
+          const float avail = H - 4 - GAP * (std::max(nl, nr) - 1);
+          const float scale = avail / total;
+          auto layout = [&](Node *ns, int cnt) {
+            float colh = 0; int act = 0;
+            for (int k = 0; k < cnt; k++) if (ns[k].sum > 0) { ns[k].h = std::max((float) (ns[k].sum * scale), 2.0f); colh += ns[k].h; act++; }
+            colh += GAP * (act - 1);
+            float y = (H - colh) / 2;
+            for (int k = 0; k < cnt; k++) if (ns[k].sum > 0) { ns[k].y = y; ns[k].off = 0; y += ns[k].h + GAP; }
+          };
+          layout(src, 3);
+          layout(dst, 6);
+
+          // Bänder: Quelle oben nach Reihenfolge der Senken, Senke nach Reihenfolge der Quellen
+          const int xa = LW + BW, xb = W - RW - BW;
+          std::vector<float> y0(ls.size()), y1(ls.size());
+          for (int d = 0; d < 6; d++)
+            for (size_t k = 0; k < ls.size(); k++) if (ls[k].d == d) {
+              y0[k] = src[ls[k].s].y + src[ls[k].s].off;
+              src[ls[k].s].off += ls[k].v * scale;
+            }
+          for (int s = 0; s < 3; s++)
+            for (size_t k = 0; k < ls.size(); k++) if (ls[k].s == s) {
+              y1[k] = dst[ls[k].d].y + dst[ls[k].d].off;
+              dst[ls[k].d].off += ls[k].v * scale;
+            }
+          for (size_t k = 0; k < ls.size(); k++) {
+            float th = std::max((float) (ls[k].v * scale), 1.0f);
+            uint32_t col = src[ls[k].s].color;
+            for (int x = xa; x < xb; x++) {
+              float t = (x + 0.5f - xa) / (float) (xb - xa);
+              float s = (1.0f - cosf((float) M_PI * t)) / 2.0f;
+              float top = y0[k] + (y1[k] - y0[k]) * s, bot = top + th;
+              for (int y = (int) floorf(top); y < (int) ceilf(bot); y++) {
+                float cov = std::min((float) y + 1, bot) - std::max((float) y, top);
+                blend(x, y, col, 0.5f * cov);
+              }
+            }
+          }
+
+          auto de = [](double v, int dec) -> std::string {
+            char b[24];
+            snprintf(b, sizeof(b), "%.*f", dec, v);
+            std::string s = b;
+            for (auto &c : s) if (c == '.') c = ',';
+            return s;
+          };
+          auto amount = [&](double v) -> std::string {
+            if (today) return de(v, v < 10 ? 1 : 0) + " kWh";
+            if (v < 1000) return de(round(v), 0) + " W";
+            return de(v / 1000.0, v < 10000 ? 2 : 1) + " kW";
+          };
+          int li = 0;
+          auto node = [&](Node &n, int x0, bool left) {
+            for (int y = (int) n.y; y < (int) (n.y + n.h + 0.999f); y++)
+              for (int x = x0; x < x0 + BW; x++) blend(x, y, n.color, 1.0f);
+            if (li >= 9) return;
+            lv_obj_t *l = lab[li++];
+            std::string t = std::string(n.name) + "\n" + amount(n.sum);
+            lv_label_set_text(l, t.c_str());
+            lv_obj_set_width(l, left ? LW - 8 : RW - 8);
+            lv_obj_set_style_text_align(l, left ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
+            lv_obj_set_style_text_color(l, lv_color_hex(n.color), LV_PART_MAIN);
+            lv_obj_set_hidden(l, false);
+          };
+          // Labels ohne Überlappung untereinander setzen
+          auto place = [&](Node *ns, int cnt, int x0, bool left) {
+            float last = -100;
+            for (int k = 0; k < cnt; k++) {
+              if (ns[k].sum <= 0) continue;
+              int idx = li;
+              node(ns[k], x0, left);
+              if (idx >= li) continue;
+              float ly = std::max(ns[k].y + ns[k].h / 2 - 21, last);
+              ly = std::min(ly, (float) H - 42);
+              last = ly + 42;
+              lv_obj_set_pos(lab[idx], left ? 0 : W - RW + 8, CY + (int) ly);
+            }
+          };
+          place(src, 3, LW, true);
+          place(dst, 6, W - RW - BW, false);
+          lv_obj_invalidate(cv);
+
+  # --- Verlauf: Balken gemessen, Linien Prognose ----------------------------
+  - id: ems_draw_history
     then:
-      - if:
-          condition:
-            lambda: return strlen(lv_textarea_get_text(id(ems_wifi_ssid_ta))) == 0;
-          then:
-            - lvgl.label.update:
-                id: ems_wifi_msg
-                text: "Bitte WLAN-Namen eingeben."
-          else:
-            - lvgl.label.update:
-                id: ems_wifi_msg
-                text: "Verbinde …"
-            - wifi.configure:
-                ssid: !lambda return std::string(lv_textarea_get_text(id(ems_wifi_ssid_ta)));
-                password: !lambda return std::string(lv_textarea_get_text(id(ems_wifi_pw_ta)));
-                save: true
-                timeout: 30s
-                on_connect:
-                  - lvgl.label.update:
-                      id: ems_wifi_msg
-                      text: "Verbunden und gespeichert."
-                  - lvgl.textarea.update:
-                      id: ems_wifi_pw_ta
-                      text: ""
-                on_error:
-                  - lvgl.label.update:
-                      id: ems_wifi_msg
-                      text: "Keine Verbindung. Name und Passwort prüfen. Das bisherige WLAN bleibt."
+      - lambda: |-
+          if (id(ems_energy_body).empty()) return;
+          JsonDocument doc = json::parse_json(id(ems_energy_body));
+          if (!doc["v"].is<int>()) return;
+          auto de = [](double v, int dec) -> std::string {
+            char b[24];
+            snprintf(b, sizeof(b), "%.*f", dec, v);
+            std::string s = b;
+            for (auto &c : s) if (c == '.') c = ',';
+            return s;
+          };
+          auto kwh = [&](JsonVariantConst v) -> std::string {
+            return v.isNull() ? std::string("–") : de(v.as<double>(), 1) + " kWh";
+          };
+          int offset = doc["offset"] | 0;
+          id(ems_energy_offset) = offset;
+          lv_obj_set_hidden(id(ems_hist_prev), offset <= (int) (doc["min_offset"] | -7));
+          lv_obj_set_hidden(id(ems_hist_next), offset >= (int) (doc["max_offset"] | 0));
+          std::string title = doc["title"] | "";
+          lv_label_set_text(id(ems_hist_title), title.c_str());
+          std::string sum = "PV " + kwh(doc["pv_kwh"]) + " (Prognose " + kwh(doc["pv_fc_kwh"]) + ")\n" +
+                            "Verbrauch " + kwh(doc["use_kwh"]) + " (Prognose " + kwh(doc["use_fc_kwh"]) + ")";
+          lv_label_set_text(id(ems_hist_sum), sum.c_str());
+          lv_label_set_text(id(ems_hist_legend),
+              "Balken: gemessen · Linie: Prognose · grün PV · hell Hausverbrauch (ohne Laden)");
+
+          JsonArrayConst pv = doc["pv"], use = doc["use"], pv_fc = doc["pv_fc"], use_fc = doc["use_fc"];
+          double top = 0;
+          for (JsonArrayConst a : {pv, use, pv_fc, use_fc})
+            for (JsonVariantConst v : a) if (!v.isNull()) top = std::max(top, v.as<double>());
+          // runde Skala in 0,5-kWh-Schritten
+          top = std::max(0.5, ceil(top / 500.0) * 0.5);
+
+          lv_obj_t *cv = id(ems_hist);
+          lv_draw_buf_t *buf = lv_canvas_get_draw_buf(cv);
+          const int W = buf->header.w, H = buf->header.h;
+          const uint32_t stride = buf->header.stride;
+          uint8_t *base = (uint8_t *) buf->data;
+          auto to565 = [](uint32_t c) -> uint16_t {
+            return ((c >> 8) & 0xF800) | ((c >> 5) & 0x07E0) | ((c >> 3) & 0x001F);
+          };
+          const uint16_t bg = to565(0x0a1819);
+          for (int y = 0; y < H; y++) {
+            uint16_t *row = (uint16_t *) (base + y * stride);
+            for (int x = 0; x < W; x++) row[x] = bg;
+          }
+          auto blend = [&](int x, int y, uint32_t c, float a) {
+            if (x < 0 || y < 0 || x >= W || y >= H || a <= 0.0f) return;
+            uint16_t *p = (uint16_t *) (base + y * stride) + x;
+            uint16_t o = *p;
+            int r0 = (o >> 8) & 0xF8, g0 = (o >> 3) & 0xFC, b0 = (o << 3) & 0xF8;
+            int r1 = (c >> 16) & 0xFF, g1 = (c >> 8) & 0xFF, b1 = c & 0xFF;
+            if (a > 1.0f) a = 1.0f;
+            uint32_t r = r0 + (int) ((r1 - r0) * a), g = g0 + (int) ((g1 - g0) * a), b = b0 + (int) ((b1 - b0) * a);
+            *p = to565((r << 16) | (g << 8) | b);
+          };
+          auto rect = [&](int x0, int y0, int x1, int y1, uint32_t c, float a) {
+            for (int y = std::max(y0, 0); y < std::min(y1, H); y++)
+              for (int x = std::max(x0, 0); x < std::min(x1, W); x++) blend(x, y, c, a);
+          };
+
+          const int L = 52, B = 24, T = 8;
+          const float ph = H - B - T, sw = (W - L) / 24.0f;
+          auto ypos = [&](double wh) -> float { return T + ph - (float) (wh / (top * 1000.0) * ph); };
+          // Gitter: 0, halbe und volle Skala
+          for (int k = 0; k <= 2; k++) rect(L, (int) ypos(top * 500.0 * k), W, (int) ypos(top * 500.0 * k) + 1, 0x22474a, 1.0f);
+          int now_hour = doc["now_hour"] | -1;
+          if (now_hour >= 0 && now_hour <= 23)
+            rect(L + (int) (now_hour * sw), T, L + (int) ((now_hour + 1) * sw), T + (int) ph, 0xe6b95c, 0.12f);
+          for (int h = 0; h < 24; h++) {
+            int x0 = L + (int) (h * sw) + 3, bw = (int) ((sw - 8) / 2);
+            if (!pv[h].isNull()) rect(x0, (int) ypos(pv[h].as<double>()), x0 + bw, T + (int) ph, 0x25b366, 0.9f);
+            if (!use[h].isNull()) rect(x0 + bw + 2, (int) ypos(use[h].as<double>()), x0 + 2 * bw + 2, T + (int) ph, 0xc3ccd6, 0.75f);
+          }
+          // Prognose als Linie durch die Stundenmitten
+          auto line = [&](JsonArrayConst a, uint32_t c) {
+            for (int h = 0; h < 23; h++) {
+              if (a[h].isNull() || a[h + 1].isNull()) continue;
+              float xa = L + (h + 0.5f) * sw, xb = L + (h + 1.5f) * sw;
+              float ya = ypos(a[h].as<double>()), yb = ypos(a[h + 1].as<double>());
+              int steps = (int) std::max(fabsf(xb - xa), fabsf(yb - ya)) * 2 + 1;
+              for (int k = 0; k <= steps; k++) {
+                float x = xa + (xb - xa) * k / steps, y = ya + (yb - ya) * k / steps;
+                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                  float d = sqrtf((float) (dx * dx + dy * dy));
+                  blend((int) roundf(x) + dx, (int) roundf(y) + dy, c, d < 0.5f ? 1.0f : (d < 1.2f ? 0.5f : 0.15f));
+                }
+              }
+            }
+          };
+          line(pv_fc, 0x9be8bd);
+          line(use_fc, 0xe6b95c);
+
+          // Achsen-Beschriftung (einmal anlegen)
+          static lv_obj_t *hours[8] = {nullptr};
+          static lv_obj_t *scale_l[2] = {nullptr};
+          lv_obj_t *page = lv_obj_get_parent(cv);
+          const int CX = lv_obj_get_x(cv), CY = lv_obj_get_y(cv);
+          if (hours[0] == nullptr) {
+            for (int k = 0; k < 8; k++) {
+              hours[k] = lv_label_create(page);
+              lv_obj_set_style_text_font(hours[k], id(ems_font)->get_lv_font(), LV_PART_MAIN);
+              lv_obj_set_style_text_color(hours[k], lv_color_hex(0x8fa5a3), LV_PART_MAIN);
+              char b[8];
+              snprintf(b, sizeof(b), "%02d", k * 3);
+              lv_label_set_text(hours[k], b);
+              lv_obj_set_pos(hours[k], CX + L + (int) (k * 3 * sw) + 2, CY + H - B + 2);
+            }
+            for (int k = 0; k < 2; k++) {
+              scale_l[k] = lv_label_create(page);
+              lv_obj_set_style_text_font(scale_l[k], id(ems_font)->get_lv_font(), LV_PART_MAIN);
+              lv_obj_set_style_text_color(scale_l[k], lv_color_hex(0x8fa5a3), LV_PART_MAIN);
+            }
+          }
+          std::string s1 = de(top, 1) + " kW", s2 = de(top / 2, top / 2 < 1 ? 2 : 1) + " kW";
+          lv_label_set_text(scale_l[0], s1.c_str());
+          lv_label_set_text(scale_l[1], s2.c_str());
+          lv_obj_set_pos(scale_l[0], CX, CY + (int) ypos(top * 1000.0) - 2);
+          lv_obj_set_pos(scale_l[1], CX, CY + (int) ypos(top * 500.0) - 10);
+          lv_obj_invalidate(cv);
+
+  # --- Hausgeräte bedienen ----------------------------------------------------
+  - id: ems_appliance_click
+    mode: queued
+    parameters:
+      index: int
+    then:
+      - lambda: |-
+          size_t i = index / 4;
+          if (i >= id(ems_ap_ids).size() || index < 0 || (size_t) index >= id(ems_ap_actions).size()) return;
+          std::string act = id(ems_ap_actions)[index];
+          if (act.empty()) return;
+          id(ems_set_status).execute("Sende an EMS …", true);
+          id(ems_post).execute("/api/v1/integration/display/appliance/" + id(ems_ap_ids)[i],
+                               "{\"action\":\"" + act + "\"}");
+
+  # --- Abfahrt einstellen -------------------------------------------------------
+  - id: ems_dep_open
+    parameters:
+      index: int
+    then:
+      - lambda: |-
+          JsonDocument doc = json::parse_json(id(ems_body));
+          JsonVariantConst v = doc["vehicles"][index];
+          if (v.isNull()) return;
+          id(ems_dep_vehicle) = v["id"] | "";
+          id(ems_dep_name) = v["name"] | "";
+          JsonVariantConst nx = v["next"];
+          id(ems_dep_id) = "";
+          id(ems_dep_weekly) = false;
+          id(ems_dep_repeat) = "";
+          id(ems_dep_day) = 1;
+          id(ems_dep_min) = 7 * 60;
+          id(ems_dep_target) = 80;
+          if (!nx.isNull()) {
+            id(ems_dep_id) = nx["id"] | "";
+            id(ems_dep_weekly) = std::string(nx["kind"] | "once") == "weekly";
+            id(ems_dep_repeat) = nx["repeat"] | "";
+            id(ems_dep_day) = std::max(0, std::min(6, (int) (nx["day"] | 1)));
+            std::string t = nx["time"] | "07:00";
+            int hh = 7, mm = 0;
+            if (sscanf(t.c_str(), "%d:%d", &hh, &mm) == 2) id(ems_dep_min) = (hh * 60 + mm) % 1440;
+            int target = (int) lround((nx["target"] | 80.0) / 5.0) * 5;
+            id(ems_dep_target) = std::max(10, std::min(100, target));
+          }
+          lv_label_set_text(id(ems_dep_msg), "");
+      - script.execute: ems_dep_render
+      - lvgl.widget.show: ems_dep_overlay
+
+  - id: ems_dep_render
+    then:
+      - lambda: |-
+          std::string title = "\U000F1974 Abfahrt " + id(ems_dep_name);
+          lv_label_set_text(id(ems_dep_title), title.c_str());
+          bool weekly = id(ems_dep_weekly);
+          std::string day;
+          int d = id(ems_dep_day);
+          if (weekly) day = id(ems_dep_repeat).empty() ? "wiederkehrend" : id(ems_dep_repeat);
+          else if (d == 0) day = "Heute";
+          else if (d == 1) day = "Morgen";
+          else {
+            auto now = id(ems_time).now();
+            if (now.is_valid()) {
+              static const char *wd[7] = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
+              ESPTime t = ESPTime::from_epoch_local(now.timestamp + d * 86400);
+              char b[24];
+              snprintf(b, sizeof(b), "%s %02d.%02d.", wd[(t.day_of_week + 6) % 7], t.day_of_month, t.month);
+              day = b;
+            } else {
+              day = "in " + std::to_string(d) + " Tagen";
+            }
+          }
+          lv_label_set_text(id(ems_dep_day_label), day.c_str());
+          lv_obj_set_hidden(id(ems_dep_day_minus), weekly || d <= 0);
+          lv_obj_set_hidden(id(ems_dep_day_plus), weekly || d >= 6);
+          char t[8];
+          snprintf(t, sizeof(t), "%02d:%02d", id(ems_dep_min) / 60, id(ems_dep_min) % 60);
+          lv_label_set_text(id(ems_dep_time_label), t);
+          std::string target = std::to_string(id(ems_dep_target)) + " %";
+          lv_label_set_text(id(ems_dep_target_label), target.c_str());
+          lv_slider_set_value(id(ems_dep_slider), id(ems_dep_target), LV_ANIM_OFF);
+          lv_obj_set_hidden(id(ems_dep_delete), id(ems_dep_id).empty() || weekly);
+          const char *hint = weekly
+              ? "Wiederkehrende Abfahrt: Uhrzeit und Ladeziel gelten für alle ihre Tage. Tage ändern in der Web-App."
+              : (id(ems_dep_id).empty() ? "Neue einmalige Abfahrt." : "Einmalige Abfahrt verschieben oder löschen.");
+          lv_label_set_text(id(ems_dep_hint), hint);
+
+  - id: ems_dep_save
+    parameters:
+      remove: bool
+    then:
+      - lambda: |-
+          if (id(ems_dep_vehicle).empty()) return;
+          JsonDocument d;
+          d["vehicle_id"] = id(ems_dep_vehicle);
+          if (!id(ems_dep_id).empty()) d["departure_id"] = id(ems_dep_id);
+          d["day"] = id(ems_dep_day);
+          char t[8];
+          snprintf(t, sizeof(t), "%02d:%02d", id(ems_dep_min) / 60, id(ems_dep_min) % 60);
+          d["time"] = t;
+          d["target_soc"] = id(ems_dep_target);
+          if (remove) d["delete"] = true;
+          std::string s;
+          serializeJson(d, s);
+          id(ems_set_status).execute("Sende an EMS …", true);
+          id(ems_post).execute("/api/v1/integration/display/departure", s);
+      - lvgl.widget.hide: ems_dep_overlay
 
 text_sensor:
   - platform: wifi_info
