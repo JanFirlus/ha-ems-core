@@ -8,7 +8,8 @@
 #     Flash, das Display braucht Home Assistant für den Betrieb nicht mehr.
 #  2. Mit dem Refresh-Token holt es sich alle 30 min ein Access-Token
 #     (POST /api/v1/auth/refresh) und fragt alle ${ems_poll_interval}
-#     GET /api/v1/integration/display ab.
+#     GET /api/v1/integration/display ab, alle 5 min (und beim Öffnen der
+#     Seite Verlauf) GET /api/v1/integration/display/energy.
 #  3. Lehnt das EMS die Anmeldung ab (im EMS widerrufen, Passwort geändert),
 #     wird sie gelöscht und neu bei Home Assistant angefragt.
 #
@@ -73,6 +74,10 @@ globals:
   - id: ems_login_pending
     type: bool
     initial_value: "false"
+  # Antwort auf einen Befehl so lange in der Kopfzeile lassen (millis)
+  - id: ems_msg_until
+    type: uint32_t
+    initial_value: "0"
   - id: ems_point_ids
     type: std::vector<std::string>
   - id: ems_point_paused
@@ -82,6 +87,13 @@ globals:
   - id: ems_can_control
     type: bool
     initial_value: "false"
+  # Seite Verlauf: Tag (0 = heute, -1 = gestern, 1 = morgen) und Antwort
+  - id: ems_energy_offset
+    type: int
+    initial_value: "0"
+  - id: ems_energy_body
+    type: std::string
+    initial_value: '""'
 
 text_sensor:
   - platform: template
@@ -266,6 +278,7 @@ script:
                   if (code == 200) {
                     id(ems_body) = body;
                     id(ems_render).execute();
+                    if (id(ems_energy_body).empty()) id(ems_fetch_energy).execute();
                   } else if (code == 401) {
                     id(ems_access) = "";   // nächster Abruf erneuert das Token
                     id(ems_set_status).execute("Anmeldung abgelaufen, erneuere …", false);
@@ -279,6 +292,32 @@ script:
                 id: ems_set_status
                 text: "EMS nicht erreichbar"
                 ok: false
+
+  # Seite Verlauf: ein Tag stündlich (PV, Verbrauch, Prognose)
+  - id: ems_fetch_energy
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: return id(ems_root).empty() || id(ems_auth_header).empty();
+          then:
+            - script.stop: ems_fetch_energy
+      - http_request.get:
+          url: !lambda |-
+            return id(ems_root) + "/api/v1/integration/display/energy?offset=" + std::to_string(id(ems_energy_offset));
+          request_headers:
+            Authorization: !lambda return id(ems_auth_header).c_str();
+          capture_response: true
+          max_response_buffer_size: 4kB
+          on_response:
+            then:
+              - lambda: |-
+                  if (response->status_code == 200) {
+                    id(ems_energy_body) = body;
+                    id(ems_draw_history).execute();
+                  } else {
+                    ESP_LOGW("ems", "Verlauf: HTTP %d", response->status_code);
+                  }
 
   # Befehle ans EMS (Lademodus: PATCH, Pause/Fortsetzen: POST). Rechte prüft das EMS.
   - id: ems_patch
@@ -335,8 +374,18 @@ script:
       answer: string
     then:
       - lambda: |-
+          id(ems_msg_until) = millis() + 6000;
           if (code >= 200 && code < 300) {
-            id(ems_set_status).execute("Übernommen", true);
+            // Display-Befehle antworten mit {"ok": …, "msg": "…"}
+            if (answer.rfind("{\"ok\"", 0) == 0) {
+              JsonDocument r = json::parse_json(answer);
+              bool ok = r["ok"] | false;
+              std::string msg = r["msg"] | (ok ? "Übernommen" : "Abgelehnt");
+              if (msg.size() > 110) msg = msg.substr(0, 107) + "...";
+              id(ems_set_status).execute(ok ? msg : "EMS lehnt ab: " + msg, ok);
+            } else {
+              id(ems_set_status).execute("Übernommen", true);
+            }
             return;
           }
           std::string detail;
@@ -363,6 +412,14 @@ interval:
             wifi.connected:
           then:
             - script.execute: ems_poll
+  # Verlauf alle 5 min auffrischen
+  - interval: 5min
+    then:
+      - if:
+          condition:
+            wifi.connected:
+          then:
+            - script.execute: ems_fetch_energy
   # ohne Anmeldung regelmäßig erneut bei Home Assistant fragen
   - interval: 60s
     then:

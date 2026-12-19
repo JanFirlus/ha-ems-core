@@ -1,0 +1,125 @@
+# Hausgerät (Seite Geräte) mit bis zu 4 Knöpfen. vars: i (0-3)
+# Welche Knöpfe zu sehen sind, setzt ems_render (je nach Hersteller-Zugang,
+# laufendem Programm, Planung, Steckdose); ein Tipp schickt die Aktion ans EMS.
+obj:
+  id: ems_ap${i}
+  styles: ems_card
+  width: 100%
+  height: SIZE_CONTENT
+  hidden: true
+  layout:
+    type: FLEX
+    flex_flow: COLUMN
+    pad_row: 6
+  widgets:
+    - obj:
+        styles: ems_row
+        widgets:
+          - label:
+              text: "\U000F072A"
+              text_font: ems_icons
+              text_color: ems_c_accent
+              align: LEFT_MID
+          - label:
+              id: ems_ap${i}_name
+              text_font: ems_font_title
+              text: ""
+              align: LEFT_MID
+              x: 40
+          - label:
+              id: ems_ap${i}_value
+              text_font: ems_font_title
+              text_color: ems_c_accent
+              text: ""
+              align: RIGHT_MID
+    - label:
+        id: ems_ap${i}_text
+        width: 100%
+        long_mode: WRAP
+        text: ""
+    - label:
+        id: ems_ap${i}_sub
+        width: 100%
+        long_mode: WRAP
+        text_color: ems_c_muted
+        text: ""
+    - obj:
+        id: ems_ap${i}_btns
+        styles: ems_row
+        layout:
+          type: FLEX
+          flex_flow: ROW
+          pad_column: 8
+        widgets:
+          - button:
+              id: ems_ap${i}_b0
+              height: 44
+              width: SIZE_CONTENT
+              pad_left: 14
+              pad_right: 14
+              bg_color: ems_c_surface2
+              border_color: ems_c_border
+              border_width: 1
+              widgets:
+                - label:
+                    id: ems_ap${i}_b0_label
+                    text: ""
+                    align: CENTER
+              on_click:
+                - script.execute:
+                    id: ems_appliance_click
+                    index: !lambda "return ${i} * 4 + 0;"
+          - button:
+              id: ems_ap${i}_b1
+              height: 44
+              width: SIZE_CONTENT
+              pad_left: 14
+              pad_right: 14
+              bg_color: ems_c_surface2
+              border_color: ems_c_border
+              border_width: 1
+              widgets:
+                - label:
+                    id: ems_ap${i}_b1_label
+                    text: ""
+                    align: CENTER
+              on_click:
+                - script.execute:
+                    id: ems_appliance_click
+                    index: !lambda "return ${i} * 4 + 1;"
+          - button:
+              id: ems_ap${i}_b2
+              height: 44
+              width: SIZE_CONTENT
+              pad_left: 14
+              pad_right: 14
+              bg_color: ems_c_surface2
+              border_color: ems_c_border
+              border_width: 1
+              widgets:
+                - label:
+                    id: ems_ap${i}_b2_label
+                    text: ""
+                    align: CENTER
+              on_click:
+                - script.execute:
+                    id: ems_appliance_click
+                    index: !lambda "return ${i} * 4 + 2;"
+          - button:
+              id: ems_ap${i}_b3
+              height: 44
+              width: SIZE_CONTENT
+              pad_left: 14
+              pad_right: 14
+              bg_color: ems_c_surface2
+              border_color: ems_c_border
+              border_width: 1
+              widgets:
+                - label:
+                    id: ems_ap${i}_b3_label
+                    text: ""
+                    align: CENTER
+              on_click:
+                - script.execute:
+                    id: ems_appliance_click
+                    index: !lambda "return ${i} * 4 + 3;"

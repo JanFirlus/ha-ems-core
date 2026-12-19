@@ -124,10 +124,29 @@ voice_assistant:
     - lvgl.widget.hide: ems_voice_box
 
 # Sicherheitsnetz: falls ein Durchlauf ohne on_end abbricht (Fehler,
-# Verbindungsabbruch), spätestens nach 5 s wieder auf das Wake-Word hören
+# Verbindungsabbruch), spätestens nach 5 s wieder auf das Wake-Word hören.
+# Hängt der Sprachassistent länger als 60 s in einem Durchlauf (z. B. wartet
+# auf eine Antwort, die nie kommt), wird er beendet.
+globals:
+  - id: ems_va_busy_s
+    type: int
+    initial_value: "0"
+
 interval:
   - interval: 5s
     then:
+      - lambda: |-
+          if (id(ems_va)->is_running()) id(ems_va_busy_s) += 5;
+          else id(ems_va_busy_s) = 0;
+      - if:
+          condition:
+            lambda: return id(ems_va_busy_s) >= 60;
+          then:
+            - logger.log:
+                level: WARN
+                format: "Sprachassistent hängt seit 60 s - beende den Durchlauf"
+            - lambda: id(ems_va_busy_s) = 0;
+            - voice_assistant.stop:
       - if:
           condition:
             and:
@@ -157,14 +176,15 @@ script:
       - lambda: |-
           uint8_t cmd[1] = {249};         // Verstärker aus
           id(bus_a).write(0x30, cmd, 1);
+      # start() direkt: is_running ist auch beim Herunterfahren noch wahr,
+      # dann würde der Neustart sonst übersprungen
       - if:
           condition:
             and:
               - switch.is_on: ems_voice_enabled
               - not: voice_assistant.is_running
-              - not: micro_wake_word.is_running
           then:
-            - micro_wake_word.start:
+            - lambda: id(ems_mww)->start();
 
   - id: ems_voice_show
     parameters:
@@ -213,3 +233,16 @@ lvgl:
                 width: 100%
                 long_mode: WRAP
                 text: ""
+
+# Diagnose in Home Assistant: hört das Display gerade auf das Wake-Word?
+binary_sensor:
+  - platform: template
+    name: Wake-Word hört zu
+    icon: mdi:ear-hearing
+    entity_category: diagnostic
+    lambda: return id(ems_mww)->is_running();
+  - platform: template
+    name: Sprachassistent aktiv
+    icon: mdi:account-voice
+    entity_category: diagnostic
+    lambda: return id(ems_va)->is_running();
