@@ -74,6 +74,10 @@ globals:
   - id: ems_login_pending
     type: bool
     initial_value: "false"
+  # Sprachsteuerung hört gerade zu: Abruf pausieren (setzt das Sprachpaket)
+  - id: ems_voice_busy
+    type: bool
+    initial_value: "false"
   # Antwort auf einen Befehl so lange in der Kopfzeile lassen (millis)
   - id: ems_msg_until
     type: uint32_t
@@ -409,7 +413,9 @@ interval:
     then:
       - if:
           condition:
-            wifi.connected:
+            and:
+              - wifi.connected:
+              - lambda: return !id(ems_voice_busy);
           then:
             - script.execute: ems_poll
   # Verlauf alle 5 min auffrischen

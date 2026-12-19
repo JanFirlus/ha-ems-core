@@ -174,12 +174,25 @@ Assist-Chat der HA-App. Alles läuft wie jede andere Vorgabe über die EMS-API
 mit den Rechten des HA-Zugangs. Wake-Words gibt es nur auf Englisch
 (`okay_nabu`, `hey_jarvis`, `hey_mycroft`, `alexa`, Substitution `ems_wake_word`).
 
+Erkennt Assist Unsinn (z. B. „Bye.“ oder englische Wörter, Antwort „nicht
+verstanden“):
+
+- Im **Whisper**-Add-on unter Konfiguration die Sprache fest auf `de` stellen
+  (nicht „auto“) und ein größeres Modell wählen (`small-int8` oder größer,
+  `tiny` erkennt Deutsch schlecht). Add-on neu starten.
+- Im Assistenten unter Einstellungen → Sprachassistenten → Debug lässt sich
+  die Aufnahme anhören. Klingt sie verzerrt, `ems_voice_gain` senken (Standard
+  2), ist sie sehr leise, erhöhen (bis 8).
+- Etwa 0,5–2 m Abstand, nach dem Wake-Word kurz warten, bis „Ich höre …“
+  erscheint.
+
 ## Einstellungen (substitutions)
 
 | Name | Standard | Bedeutung |
 |---|---|---|
 | `ems_display_name` | `EMS Display` | Name im EMS unter „Angemeldete Apps“; je Display eindeutig wählen |
 | `ems_url` | leer | Leer = Adresse aus Home Assistant. Setzen, wenn das Display das EMS unter einer anderen Adresse erreicht |
+| `ems_voice_gain` | `2` | Mikrofon-Verstärkung für die Spracherkennung (nur Advance mit Sprache) |
 | `ems_poll_interval` | `10s` | Abrufintervall |
 | `ems_brightness_pct` | `100` | Startwert Helligkeit (danach in HA einstellbar) |
 | `ems_dim_brightness_pct` | `15` | Startwert Helligkeit gedimmt |
