@@ -144,11 +144,12 @@ class EMSApiClient:
     async def _get(self, path: str) -> Any:
         return await self._request("GET", path)
 
-    async def _request(self, method: str, path: str, payload: Any = None) -> Any:
+    async def _request(self, method: str, path: str, payload: Any = None,
+                       timeout: aiohttp.ClientTimeout | None = None) -> Any:
         if self._token is None:
             await self.login()
 
-        kwargs: dict[str, Any] = {"timeout": TIMEOUT}
+        kwargs: dict[str, Any] = {"timeout": timeout or TIMEOUT}
         if payload is not None:
             kwargs["json"] = payload
         url = f"{self._base_url}{path}"
@@ -162,7 +163,8 @@ class EMSApiClient:
                         return await self._json(retry_resp, path, method)
                 return await self._json(resp, path, method)
         except asyncio.TimeoutError as exc:
-            raise EMSApiError(f"{path}: keine Antwort innerhalb von 15 s") from exc
+            secs = int((timeout or TIMEOUT).total or 15)
+            raise EMSApiError(f"{path}: keine Antwort innerhalb von {secs} s") from exc
         except aiohttp.ClientError as exc:
             raise EMSApiError(f"EMS-Core nicht erreichbar: {_describe(exc)}") from exc
 
@@ -225,6 +227,12 @@ class EMSApiClient:
 
     async def update_departure(self, departure_id: str, payload: dict[str, Any]) -> None:
         await self._request("PUT", f"/api/v1/departures/{departure_id}", payload)
+
+    async def voice_text(self, text: str, conversation_id: str | None = None) -> dict[str, Any]:
+        """Satz ans EMS: Befehle führt das EMS aus, Fragen beantwortet es (ggf. KI-Assistent)."""
+        return await self._request("POST", "/api/v1/integration/voice/text",
+                                   {"text": text, "conversation_id": conversation_id},
+                                   timeout=aiohttp.ClientTimeout(total=60))
 
     async def set_vehicle_target_soc(self, vehicle_id: str, percent: int) -> None:
         """Ladelimit im Auto (nur mit Hersteller-Zugang im EMS, Stufen laut car_target_soc_options)."""

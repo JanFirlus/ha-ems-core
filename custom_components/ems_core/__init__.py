@@ -54,7 +54,7 @@ from .flow_card import async_setup_flow_card
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SELECT, Platform.NUMBER,
-             Platform.SWITCH, Platform.TIME]
+             Platform.SWITCH, Platform.TIME, Platform.CONVERSATION]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 SET_DEPARTURE_SCHEMA = vol.Schema({
