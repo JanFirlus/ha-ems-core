@@ -15,6 +15,22 @@ Braucht ein EMS mit `/api/v1/integration/display` im Format 2 (ab der Version
 mit Sankey und Verlauf); ältere EMS zeigen „EMS zu alt für das Display“ bzw.
 leere Seiten Verlauf/Abfahrt.
 
+Zwei Wege zum EMS, die Oberfläche ist dieselbe:
+
+| | mit Home Assistant | ohne Home Assistant |
+|---|---|---|
+| Vorlage | `ems-display.yaml`, mit Sprache `ems-display-advance.yaml` | `ems-display-standalone.yaml`, mit Sprache `ems-display-standalone-advance.yaml` |
+| Anmeldung | automatisch über den EMS-Zugang in HA | 6-stelliger Code am Display, im EMS unter „Mein Konto → Gerät koppeln“ bestätigen |
+| Uhrzeit | von HA | per NTP aus dem Internet |
+| Sprache | Assist-Satellit (Whisper/Piper in HA), Gesprächsagent „EMS“ | Aufnahme geht ans EMS (OpenAI- oder Gemini-Schlüssel im EMS) |
+
+Einstellungen des Displays (Helligkeit, Dimmen, Nachtmodus, Verbindung,
+Neu anmelden/koppeln, Neustart) liegen in beiden Fällen **am Display selbst**:
+Zahnrad oben rechts. Mit HA stehen sie zusätzlich beim Gerät unter
+„Konfiguration“. Im EMS gibt es dafür nichts einzustellen.
+
+Mit Home Assistant:
+
 - Das Display holt seine Daten **direkt beim EMS** (alle 10 s), nicht über
   Home Assistant.
 - Anmelden muss man es nicht: es übernimmt den **EMS-Zugang, mit dem Home
@@ -108,9 +124,29 @@ WLAN. Darum:
 Die Pakete werden mit `refresh: 1d` geladen: ein nächtlicher Build bringt also
 auch neue Display-Funktionen mit, sobald die Dashboard-Konfiguration stimmt.
 
+## Ohne Home Assistant (Kopplung per Code)
+
+1. `ems-display-standalone.yaml` (bzw. `-advance.yaml`) nehmen, `ems_url` auf
+   die Adresse des EMS setzen (z. B. `http://192.168.1.20:8090`), WLAN und
+   API-Schlüssel in `secrets.yaml`. Flashen z. B. mit dem ESPHome-Dashboard
+   oder `esphome run ems-display-standalone.yaml`.
+2. Das Display zeigt einen 6-stelligen Code.
+3. In der EMS-Weboberfläche: Benutzermenü → **Mein Konto** → **Gerät koppeln**,
+   Code eingeben, bestätigen. Das Display hat danach die Rechte dieses Kontos
+   (Admin mit 2FA: auch Lademodus ändern).
+4. Der Code gilt 10 Minuten, danach zeigt das Display von selbst einen neuen.
+
+Die Anmeldung steht im EMS unter „Angemeldete Apps“ und lässt sich dort
+widerrufen; das Display zeigt dann wieder einen Code. Am Display unter
+Zahnrad → **Neu koppeln** geht es auch von dieser Seite.
+
+Ohne Home Assistant kann ESPHome trotzdem `api:` behalten (Logs und Updates
+über das Netz); das Display braucht HA dafür nicht.
+
 ## Helligkeit und Nachtmodus
 
-In Home Assistant beim Gerät unter **Konfiguration**:
+Am Display: **Zahnrad** oben rechts. Mit Home Assistant zusätzlich beim Gerät
+unter **Konfiguration**:
 
 - **Helligkeit**: bei Bedienung (10–100 %)
 - **Helligkeit gedimmt** und **Dimmen nach**: ohne Berührung nach dieser Zeit
@@ -119,8 +155,12 @@ In Home Assistant beim Gerät unter **Konfiguration**:
   statt auf „gedimmt“ (0 % = aus). Über Mitternacht geht, z. B. 22:00–06:30.
   Antippen macht es auch nachts kurz hell.
 
-Die Uhrzeit kommt von Home Assistant. Werte bleiben nach einem Neustart
-erhalten; sie lassen sich auch in Automationen setzen.
+Die Uhrzeit kommt von Home Assistant bzw. ohne HA per NTP
+(`ems_time_source: sntp`). Werte bleiben nach einem Neustart erhalten; mit HA
+lassen sie sich auch in Automationen setzen.
+
+Unter dem Zahnrad steht auch, wann die Firmware gebaut wurde. So siehst du,
+ob ein Update aus dem Dashboard deinen eigenen Stand überschrieben hat.
 
 ## Wie die Anmeldung funktioniert
 
@@ -170,7 +210,15 @@ Einrichten:
    Assistenten aus Schritt 2 wählen.
 
 Die Sätze bringt die Integration **EMS Core ab 0.10** mit, sie gehen auch im
-Assist-Chat der HA-App. Alles läuft wie jede andere Vorgabe über die EMS-API
+Assist-Chat der HA-App.
+
+**Antworten aus dem EMS (ab EMS Core 0.12):** Die Integration bringt den
+Gesprächsagenten **„EMS“** mit. Im Assistenten (Einstellungen →
+Sprachassistenten) als **Gesprächsagent** „EMS“ wählen: dann geht jeder
+erkannte Satz ans EMS. Befehle führt das EMS selbst aus, alle anderen Fragen
+(„Lohnt sich die Wäsche heute Mittag?“) beantwortet der KI-Assistent des EMS
+mit dem dort eingestellten Anbieter. Spracherkennung und Sprachausgabe bleiben
+in HA, das Display bleibt Assist-Satellit. Alles läuft wie jede andere Vorgabe über die EMS-API
 mit den Rechten des HA-Zugangs. Wake-Words gibt es nur auf Englisch
 (`okay_nabu`, `hey_jarvis`, `hey_mycroft`, `alexa`, Substitution `ems_wake_word`).
 
@@ -186,12 +234,30 @@ verstanden“):
 - Etwa 0,5–2 m Abstand, nach dem Wake-Word kurz warten, bis „Ich höre …“
   erscheint.
 
+## Sprache ohne Home Assistant (CrowPanel Advance)
+
+Vorlage [`ems-display-standalone-advance.yaml`](ems-display-standalone-advance.yaml):
+Wake-Word auf dem Display, danach nimmt es auf, bis du etwa 1 s still bist
+(höchstens 8 s), und schickt die Aufnahme ans EMS. Das EMS erkennt den Text,
+führt Befehle aus (dieselben Sätze wie oben) oder fragt den KI-Assistenten und
+schickt die Antwort als Sprache zurück.
+
+- Im EMS unter Einstellungen → KI-Assistent einen **OpenAI**- oder
+  **Gemini**-Schlüssel eintragen (Anthropic hat keine Spracherkennung). Die
+  Antwort im Text kommt vom eingestellten Anbieter, auch Claude.
+- Die Aufnahme geht nur ans EMS; das EMS schickt sie zur Erkennung an den
+  Anbieter.
+- `ems_voice_gain` (Standard 4) regelt die Verstärkung, `ems_voice_max_s` die
+  längste Aufnahme.
+
 ## Einstellungen (substitutions)
 
 | Name | Standard | Bedeutung |
 |---|---|---|
 | `ems_display_name` | `EMS Display` | Name im EMS unter „Angemeldete Apps“; je Display eindeutig wählen |
-| `ems_url` | leer | Leer = Adresse aus Home Assistant. Setzen, wenn das Display das EMS unter einer anderen Adresse erreicht |
+| `ems_url` | leer | Leer = Adresse aus Home Assistant. Setzen, wenn das Display das EMS unter einer anderen Adresse erreicht. Ohne HA Pflicht |
+| `ems_login` | `ha` | `ha` = Anmeldung über Home Assistant, `code` = Kopplungscode ohne HA |
+| `ems_time_source` / `ems_timezone` | `homeassistant` / `Europe/Berlin` | Uhrzeit von HA oder `sntp` (Internet) |
 | `ems_voice_gain` | `2` | Mikrofon-Verstärkung für die Spracherkennung (nur Advance mit Sprache) |
 | `ems_poll_interval` | `10s` | Abrufintervall |
 | `ems_brightness_pct` | `100` | Startwert Helligkeit (danach in HA einstellbar) |
@@ -214,6 +280,9 @@ Assistant zeigen den Zustand:
 | Home Assistant: Dieses EMS kann noch keine Displays anmelden | EMS aktualisieren |
 | EMS nicht erreichbar | Die Adresse in der EMS-Core-Integration ist vom Display aus nicht erreichbar (z. B. `homeassistant.local`). IP-Adresse eintragen oder `ems_url` setzen |
 | EMS lehnt ab: … | Rechte des Zugangs reichen nicht (Lademodus braucht Admin) |
+| ems_url fehlt in der Konfiguration | Ohne HA (`ems_login: code`) muss `ems_url` gesetzt sein |
+| EMS zu alt für die Kopplung | EMS aktualisieren (Kopplung per Code gibt es ab der Version mit „Gerät koppeln“) |
+| Code abgelaufen, hole neuen … | Normal nach 10 Minuten, neuen Code im EMS eingeben |
 
 Fehler beim Kompilieren:
 

@@ -167,6 +167,10 @@ Angemeldete Apps“ und lässt sich dort einzeln widerrufen. Dafür muss in Home
 Assistant beim ESPHome-Gerät „Aktionen ausführen“ erlaubt sein. Anleitung:
 [esphome/README.md](esphome/README.md).
 
+Ohne Home Assistant geht es auch: Vorlage `ems-display-standalone.yaml`, das
+Display zeigt einen Code, den man im EMS unter „Mein Konto → Gerät koppeln“
+bestätigt.
+
 ### Sprachbefehle (Assist)
 
 Ab 0.10 versteht Home Assistant Assist deutsche EMS-Befehle, im Chat der App
@@ -175,6 +179,14 @@ Prozent“, „Lademodus auf Nur PV“, „Laden pausieren“/„fortsetzen“, 
 das Auto?“, „Was macht die Wallbox?“, „Wie viel Sonne haben wir?“, „Was kostet
 der Strom?“. Das Ladeziel ändert den Ziel-SoC der nächsten Abfahrt, ohne
 Abfahrt das Ladelimit im Auto. Rechte wie bei jeder anderen Vorgabe.
+
+### Gesprächsagent „EMS“
+
+Ab 0.12 bringt die Integration den Gesprächsagenten **„EMS“** mit
+(Einstellungen → Sprachassistenten → Assistent → Gesprächsagent). Jeder Satz
+geht dann ans EMS (`POST /api/v1/integration/voice/text`): Befehle führt das
+EMS aus, alle anderen Fragen beantwortet sein KI-Assistent. Spracherkennung und
+Sprachausgabe bleiben in Home Assistant (z. B. Whisper und Piper).
 
 ## Stromfluss-Karte
 

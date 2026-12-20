@@ -1,0 +1,58 @@
+# EMS-Display OHNE Home Assistant mit Sprache: Elecrow CrowPanel Advance 5.0"
+# (V1.2/V1.3). DIP-Schalter auf der Platine: „MIC & SPK“.
+#
+# Wie ems-display-standalone.yaml (Kopplung per Code), dazu Sprache direkt
+# über das EMS: Wake-Word auf dem Display, die Aufnahme geht ans EMS. Das EMS
+# braucht dafür unter Einstellungen → KI-Assistent einen OpenAI- oder
+# Gemini-Schlüssel (Spracherkennung + Sprachausgabe). Befehle wie „Ladeziel
+# auf 80 Prozent“ führt das EMS selbst aus, andere Fragen beantwortet der
+# KI-Assistent. Anleitung: esphome/README.md
+#
+# secrets.yaml braucht:
+#
+#   wifi_ssid: "Name deines WLANs"
+#   wifi_password: "WLAN-Passwort"
+#   ems_display_api_key: "…"   # 32 Byte Base64, z. B. `openssl rand -base64 32`
+substitutions:
+  name: ems-display
+  friendly_name: EMS Display
+  ems_display_name: "EMS Display"
+  # Pflicht: Adresse des EMS im Heimnetz
+  ems_url: "http://192.168.1.20:8090"
+  ems_login: code
+  ems_time_source: sntp
+  ems_timezone: Europe/Berlin
+  # okay_nabu, hey_jarvis, hey_mycroft oder alexa
+  ems_wake_word: okay_nabu
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+packages:
+  ems_display:
+    url: https://github.com/JanFirlus/ha-ems-core
+    ref: main
+    refresh: 1d
+    files:
+      - esphome/packages/crowpanel-advance-5.yaml
+      - esphome/packages/ems-core.yaml
+      - esphome/packages/ui-800x480.yaml
+      - esphome/packages/voice-ems-crowpanel-advance-5.yaml
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "EMS-Display"
+
+captive_portal:
+
+logger:
+
+api:
+  encryption:
+    key: !secret ems_display_api_key
+
+ota:
+  - platform: esphome

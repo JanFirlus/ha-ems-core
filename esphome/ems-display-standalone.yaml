@@ -1,0 +1,61 @@
+# EMS-Display OHNE Home Assistant: Elecrow CrowPanel 5.0" (ESP32-S3, 800x480).
+# CrowPanel Advance 5.0" (V1.2/V1.3): unten crowpanel-5.yaml durch
+# crowpanel-advance-5.yaml ersetzen. Mit Sprache: ems-display-standalone-advance.yaml.
+#
+# Ablauf: Display flashen (ESPHome-Dashboard oder `esphome run`), es zeigt
+# einen 6-stelligen Code. In der EMS-Weboberfläche unter Benutzermenü →
+# Mein Konto → „Gerät koppeln“ den Code eingeben und bestätigen. Fertig: das
+# Display bekommt eine eigene Anmeldung (im EMS unter „Angemeldete Apps“
+# widerrufbar). Helligkeit, Nachtmodus und „Neu koppeln“ stellst du am
+# Display ein (Zahnrad oben rechts). Anleitung: esphome/README.md
+#
+# secrets.yaml braucht:
+#
+#   wifi_ssid: "Name deines WLANs"
+#   wifi_password: "WLAN-Passwort"
+#   ems_display_api_key: "…"   # 32 Byte Base64, z. B. `openssl rand -base64 32`
+#
+# Der API-Schlüssel schützt die ESPHome-Schnittstelle des Displays (Logs,
+# Updates über das Netz). Home Assistant brauchst du dafür nicht.
+substitutions:
+  name: ems-display
+  friendly_name: EMS Display
+  # so heißt das Display im EMS unter „Mein Konto → Angemeldete Apps“
+  ems_display_name: "EMS Display"
+  # Pflicht: Adresse des EMS im Heimnetz
+  ems_url: "http://192.168.1.20:8090"
+  # Anmeldung per Kopplungscode, Uhrzeit aus dem Internet
+  ems_login: code
+  ems_time_source: sntp
+  ems_timezone: Europe/Berlin
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+packages:
+  ems_display:
+    url: https://github.com/JanFirlus/ha-ems-core
+    ref: main
+    refresh: 1d
+    files:
+      - esphome/packages/crowpanel-5.yaml
+      - esphome/packages/ems-core.yaml
+      - esphome/packages/ui-800x480.yaml
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "EMS-Display"
+
+captive_portal:
+
+logger:
+
+api:
+  encryption:
+    key: !secret ems_display_api_key
+
+ota:
+  - platform: esphome
