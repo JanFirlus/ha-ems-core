@@ -4,14 +4,18 @@
 # die Skripte ems_patch / ems_post dort.
 
 substitutions:
-  # Startwerte der Helligkeit; danach in Home Assistant beim Gerät einstellbar
-  # (Konfiguration: Helligkeit, Gedimmt, Dimmen nach, Nachtmodus …)
+  # Startwerte der Helligkeit; danach am Display (Zahnrad oben rechts) oder in
+  # Home Assistant beim Gerät einstellbar (Helligkeit, Gedimmt, Dimmen nach,
+  # Nachtmodus …)
   ems_brightness_pct: "100"
   ems_dim_brightness_pct: "15"
   ems_dim_after_s: "120"
   ems_night_brightness_pct: "3"
   ems_night_start: "22:00:00"
   ems_night_end: "06:30:00"
+  # Uhrzeit: homeassistant (mit HA) oder sntp (ohne HA, aus dem Internet)
+  ems_time_source: homeassistant
+  ems_timezone: Europe/Berlin
 
 color:
   - { id: ems_c_bg, hex: "0a1819" }
@@ -101,6 +105,14 @@ font:
       - "\U000F072A" # washing-machine (Hausgeräte)
       - "\U000F050F" # thermometer (Außentemperatur)
       - "\U000F010B" # car (Fahrzeug)
+      - "\U000F0493" # cog (Einstellungen)
+      - "\U000F0156" # close
+  # Kopplungscode groß
+  - file: "gfonts://Roboto@500"
+    id: ems_font_code
+    size: 84
+    bpp: 4
+    glyphs: " 0123456789–"
 
 globals:
   # zuletzt gesetzte Helligkeit in Prozent (-1 = noch nichts gesetzt)
@@ -137,11 +149,16 @@ globals:
   - id: ems_dep_target
     type: int
     initial_value: "80"
+  # Einstellungen: „Neu anmelden“ erst beim zweiten Tippen (millis bis dahin)
+  - id: ems_logout_armed
+    type: uint32_t
+    initial_value: "0"
 
-# Uhrzeit aus Home Assistant (für den Nachtmodus)
+# Uhrzeit (Kopfzeile, Nachtmodus): aus Home Assistant oder per NTP
 time:
-  - platform: homeassistant
+  - platform: ${ems_time_source}
     id: ems_time
+    timezone: ${ems_timezone}
 
 interval:
   # Hintergrundbeleuchtung: hell bei Bedienung, nach „Dimmen nach“ gedimmt,
@@ -295,7 +312,7 @@ lvgl:
               x: 64
           - label:
               id: ems_status_label
-              text: "Warte auf Home Assistant …"
+              text: "Verbinde …"
               text_color: ems_c_muted
               width: 440
               long_mode: DOT
@@ -307,7 +324,7 @@ lvgl:
               text_font: ems_icons
               text_color: ems_c_muted
               align: RIGHT_MID
-              x: -168
+              x: -212
               hidden: true
           - label:
               id: ems_outdoor
@@ -317,12 +334,32 @@ lvgl:
               width: 96
               text_align: RIGHT
               align: RIGHT_MID
-              x: -72
+              x: -116
           - label:
               id: ems_clock
               text: ""
               text_font: ems_font_title
               align: RIGHT_MID
+              x: -44
+          # Einstellungen des Displays (nur hier, nicht im EMS)
+          - button:
+              id: ems_settings_btn
+              width: 40
+              height: 40
+              align: RIGHT_MID
+              x: 6
+              bg_opa: TRANSP
+              shadow_opa: TRANSP
+              border_width: 0
+              pad_all: 0
+              widgets:
+                - label:
+                    text: "\U000F0493"
+                    text_font: ems_icons
+                    text_color: ems_c_muted
+                    align: CENTER
+              on_click:
+                - script.execute: ems_settings_open
     # --- Seiten --------------------------------------------------------------
     - tabview:
         id: ems_tabs
@@ -827,6 +864,344 @@ lvgl:
                     on_click:
                       - script.execute: { id: ems_dep_save, remove: false }
 
+    # --- Kopplung ohne Home Assistant (nur ems_login: code) ------------------
+    - obj:
+        id: ems_pair_overlay
+        hidden: true
+        x: 0
+        y: 44
+        width: 800
+        height: 436
+        radius: 0
+        border_width: 0
+        bg_color: ems_c_bg
+        bg_opa: COVER
+        scrollable: false
+        widgets:
+          - label:
+              text: "Display mit dem EMS koppeln"
+              text_font: ems_font_title
+              text_color: ems_c_accent
+              align: TOP_MID
+              y: 18
+          - label:
+              id: ems_pair_code_label
+              text: "––– –––"
+              text_font: ems_font_code
+              align: TOP_MID
+              y: 60
+          - label:
+              id: ems_pair_steps
+              width: 680
+              long_mode: WRAP
+              align: TOP_MID
+              y: 180
+              text: ""
+          - label:
+              id: ems_pair_status
+              width: 680
+              long_mode: WRAP
+              text_align: CENTER
+              text_color: ems_c_muted
+              align: BOTTOM_MID
+              y: -20
+              text: ""
+
+    # --- Einstellungen des Displays -----------------------------------------
+    - obj:
+        id: ems_settings_overlay
+        hidden: true
+        x: 0
+        y: 0
+        width: 800
+        height: 480
+        radius: 0
+        border_width: 0
+        bg_color: 0x000000
+        bg_opa: 60%
+        scrollable: false
+        widgets:
+          - obj:
+              styles: ems_card
+              width: 760
+              height: 464
+              align: CENTER
+              bg_color: ems_c_surface
+              border_color: ems_c_accent
+              border_width: 2
+              pad_all: 14
+              scrollable: false
+              widgets:
+                - label:
+                    text: "Display"
+                    text_font: ems_font_title
+                    text_color: ems_c_accent
+                    align: TOP_LEFT
+                - button:
+                    width: 48
+                    height: 40
+                    align: TOP_RIGHT
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { text: "\U000F0156", align: CENTER }
+                    on_click:
+                      - lvgl.widget.hide: ems_settings_overlay
+                # Helligkeit
+                - label: { text: "Helligkeit", text_color: ems_c_muted, align: TOP_LEFT, y: 60 }
+                - slider:
+                    id: ems_set_bl
+                    align: TOP_LEFT
+                    x: 220
+                    y: 62
+                    width: 380
+                    min_value: 10
+                    max_value: 100
+                    on_value:
+                      - lvgl.label.update:
+                          id: ems_set_bl_val
+                          text: !lambda return std::to_string((int) x) + " %";
+                    on_release:
+                      - lambda: |-
+                          auto c = id(ems_bl_normal).make_call(); c.set_value(x); c.perform();
+                - label: { id: ems_set_bl_val, text: "", align: TOP_RIGHT, y: 60, width: 90, text_align: RIGHT }
+                # Gedimmt
+                - label: { text: "Gedimmt", text_color: ems_c_muted, align: TOP_LEFT, y: 110 }
+                - slider:
+                    id: ems_set_dim
+                    align: TOP_LEFT
+                    x: 220
+                    y: 112
+                    width: 380
+                    min_value: 0
+                    max_value: 100
+                    on_value:
+                      - lvgl.label.update:
+                          id: ems_set_dim_val
+                          text: !lambda return std::to_string((int) x) + " %";
+                    on_release:
+                      - lambda: |-
+                          auto c = id(ems_bl_dim).make_call(); c.set_value(x); c.perform();
+                - label: { id: ems_set_dim_val, text: "", align: TOP_RIGHT, y: 110, width: 90, text_align: RIGHT }
+                # Dimmen nach
+                - label: { text: "Dimmen nach", text_color: ems_c_muted, align: TOP_LEFT, y: 160 }
+                - dropdown:
+                    id: ems_set_dim_after
+                    align: TOP_LEFT
+                    x: 220
+                    y: 150
+                    width: 180
+                    options:
+                      - "30 s"
+                      - "1 min"
+                      - "2 min"
+                      - "5 min"
+                      - "10 min"
+                      - "30 min"
+                      - "1 h"
+                    on_change:
+                      - lambda: |-
+                          static const int secs[] = {30, 60, 120, 300, 600, 1800, 3600};
+                          auto c = id(ems_bl_dim_after).make_call(); c.set_value(secs[x < 7 ? x : 2]); c.perform();
+                # Nachtmodus
+                - label: { text: "Nachtmodus", text_color: ems_c_muted, align: TOP_LEFT, y: 212 }
+                - switch:
+                    id: ems_set_night
+                    align: TOP_LEFT
+                    x: 220
+                    y: 206
+                    on_value:
+                      - lambda: |-
+                          if (x) id(ems_night_enabled).turn_on(); else id(ems_night_enabled).turn_off();
+                - label: { text: "von", text_color: ems_c_muted, align: TOP_LEFT, x: 300, y: 212 }
+                - dropdown:
+                    id: ems_set_night_from
+                    align: TOP_LEFT
+                    x: 340
+                    y: 202
+                    width: 120
+                    options:
+                      - "00:00"
+                      - "00:30"
+                      - "01:00"
+                      - "01:30"
+                      - "02:00"
+                      - "02:30"
+                      - "03:00"
+                      - "03:30"
+                      - "04:00"
+                      - "04:30"
+                      - "05:00"
+                      - "05:30"
+                      - "06:00"
+                      - "06:30"
+                      - "07:00"
+                      - "07:30"
+                      - "08:00"
+                      - "08:30"
+                      - "09:00"
+                      - "09:30"
+                      - "10:00"
+                      - "10:30"
+                      - "11:00"
+                      - "11:30"
+                      - "12:00"
+                      - "12:30"
+                      - "13:00"
+                      - "13:30"
+                      - "14:00"
+                      - "14:30"
+                      - "15:00"
+                      - "15:30"
+                      - "16:00"
+                      - "16:30"
+                      - "17:00"
+                      - "17:30"
+                      - "18:00"
+                      - "18:30"
+                      - "19:00"
+                      - "19:30"
+                      - "20:00"
+                      - "20:30"
+                      - "21:00"
+                      - "21:30"
+                      - "22:00"
+                      - "22:30"
+                      - "23:00"
+                      - "23:30"
+                    on_change:
+                      - lambda: |-
+                          auto c = id(ems_night_start).make_call();
+                          c.set_hour(x / 2); c.set_minute((x % 2) * 30); c.set_second(0); c.perform();
+                - label: { text: "bis", text_color: ems_c_muted, align: TOP_LEFT, x: 476, y: 212 }
+                - dropdown:
+                    id: ems_set_night_to
+                    align: TOP_LEFT
+                    x: 510
+                    y: 202
+                    width: 120
+                    options:
+                      - "00:00"
+                      - "00:30"
+                      - "01:00"
+                      - "01:30"
+                      - "02:00"
+                      - "02:30"
+                      - "03:00"
+                      - "03:30"
+                      - "04:00"
+                      - "04:30"
+                      - "05:00"
+                      - "05:30"
+                      - "06:00"
+                      - "06:30"
+                      - "07:00"
+                      - "07:30"
+                      - "08:00"
+                      - "08:30"
+                      - "09:00"
+                      - "09:30"
+                      - "10:00"
+                      - "10:30"
+                      - "11:00"
+                      - "11:30"
+                      - "12:00"
+                      - "12:30"
+                      - "13:00"
+                      - "13:30"
+                      - "14:00"
+                      - "14:30"
+                      - "15:00"
+                      - "15:30"
+                      - "16:00"
+                      - "16:30"
+                      - "17:00"
+                      - "17:30"
+                      - "18:00"
+                      - "18:30"
+                      - "19:00"
+                      - "19:30"
+                      - "20:00"
+                      - "20:30"
+                      - "21:00"
+                      - "21:30"
+                      - "22:00"
+                      - "22:30"
+                      - "23:00"
+                      - "23:30"
+                    on_change:
+                      - lambda: |-
+                          auto c = id(ems_night_end).make_call();
+                          c.set_hour(x / 2); c.set_minute((x % 2) * 30); c.set_second(0); c.perform();
+                # Helligkeit nachts
+                - label: { text: "Helligkeit Nacht", text_color: ems_c_muted, align: TOP_LEFT, y: 262 }
+                - slider:
+                    id: ems_set_night_bl
+                    align: TOP_LEFT
+                    x: 220
+                    y: 264
+                    width: 380
+                    min_value: 0
+                    max_value: 100
+                    on_value:
+                      - lvgl.label.update:
+                          id: ems_set_night_val
+                          text: !lambda return std::to_string((int) x) + " %";
+                    on_release:
+                      - lambda: |-
+                          auto c = id(ems_bl_night).make_call(); c.set_value(x); c.perform();
+                - label: { id: ems_set_night_val, text: "", align: TOP_RIGHT, y: 262, width: 90, text_align: RIGHT }
+                # Verbindung
+                - label:
+                    id: ems_set_info
+                    align: TOP_LEFT
+                    y: 300
+                    width: 728
+                    long_mode: WRAP
+                    text_color: ems_c_muted
+                    text: ""
+                - button:
+                    id: ems_set_logout
+                    width: 250
+                    height: 48
+                    align: BOTTOM_LEFT
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { id: ems_set_logout_label, text: "", align: CENTER }
+                    on_click:
+                      - if:
+                          condition:
+                            lambda: return (int32_t) (id(ems_logout_armed) - millis()) > 0;
+                          then:
+                            - lambda: id(ems_logout_armed) = 0;
+                            - lvgl.widget.hide: ems_settings_overlay
+                            - script.execute: ems_logout
+                          else:
+                            - lambda: id(ems_logout_armed) = millis() + 5000;
+                            - lvgl.label.update:
+                                id: ems_set_logout_label
+                                text: "Sicher? Nochmal tippen"
+                            - delay: 5s
+                            - script.execute: ems_settings_render
+                - button:
+                    width: 170
+                    height: 48
+                    align: BOTTOM_LEFT
+                    x: 266
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { text: "Neu starten", align: CENTER }
+                    on_click:
+                      - lambda: App.safe_reboot();
+                - button:
+                    width: 150
+                    height: 48
+                    align: BOTTOM_RIGHT
+                    bg_color: ems_c_accent
+                    widgets:
+                      - label: { text: "\U000F012C Fertig", text_color: ems_c_bg, align: CENTER }
+                    on_click:
+                      - lvgl.widget.hide: ems_settings_overlay
+
 script:
   # Ziel-Helligkeit bestimmen und nur bei Änderung setzen
   - id: ems_backlight_update
@@ -859,9 +1234,91 @@ script:
       - lambda: lv_display_trigger_activity(nullptr);
       - script.execute: ems_backlight_update
 
+  # Einstellungen öffnen: Werte aus den Entitäten übernehmen
+  - id: ems_settings_open
+    then:
+      - lambda: id(ems_logout_armed) = 0;
+      - lvgl.slider.update:
+          id: ems_set_bl
+          value: !lambda return id(ems_bl_normal).state;
+      - lvgl.slider.update:
+          id: ems_set_dim
+          value: !lambda return id(ems_bl_dim).state;
+      - lvgl.slider.update:
+          id: ems_set_night_bl
+          value: !lambda return id(ems_bl_night).state;
+      - lvgl.dropdown.update:
+          id: ems_set_dim_after
+          selected_index: !lambda |-
+            static const int secs[] = {30, 60, 120, 300, 600, 1800, 3600};
+            int s = (int) id(ems_bl_dim_after).state, best = 0;
+            for (int i = 0; i < 7; i++) if (abs(secs[i] - s) < abs(secs[best] - s)) best = i;
+            return best;
+      - lvgl.dropdown.update:
+          id: ems_set_night_from
+          selected_index: !lambda |-
+            return id(ems_night_start).hour * 2 + (id(ems_night_start).minute >= 30 ? 1 : 0);
+      - lvgl.dropdown.update:
+          id: ems_set_night_to
+          selected_index: !lambda |-
+            return id(ems_night_end).hour * 2 + (id(ems_night_end).minute >= 30 ? 1 : 0);
+      - lvgl.widget.update:
+          id: ems_set_night
+          state:
+            checked: !lambda return id(ems_night_enabled).state;
+      - lambda: |-
+          char b[16];
+          snprintf(b, sizeof(b), "%d %%", (int) id(ems_bl_normal).state);
+          lv_label_set_text(id(ems_set_bl_val), b);
+          snprintf(b, sizeof(b), "%d %%", (int) id(ems_bl_dim).state);
+          lv_label_set_text(id(ems_set_dim_val), b);
+          snprintf(b, sizeof(b), "%d %%", (int) id(ems_bl_night).state);
+          lv_label_set_text(id(ems_set_night_val), b);
+      - script.execute: ems_settings_render
+      - lvgl.widget.show: ems_settings_overlay
+
+  # Verbindungsangaben und Text des Abmelde-Knopfs
+  - id: ems_settings_render
+    then:
+      - lambda: |-
+          bool code = std::string("${ems_login}") == "code";
+          std::string ip = id(ems_wifi_ip_info).state;
+          std::string ssid = id(ems_wifi_ssid_info).state;
+          float rssi = id(ems_wifi_rssi).state;
+          std::string root = id(ems_root).empty() ? std::string("${ems_url}") : id(ems_root);
+          std::string t = "WLAN: " + (ssid.empty() ? std::string("–") : ssid);
+          if (!std::isnan(rssi)) t += " (" + std::to_string((int) rssi) + " dBm)";
+          t += "  ·  IP: " + (ip.empty() ? std::string("–") : ip);
+          t += "\nEMS: " + (root.empty() ? std::string("–") : root) + "  ·  " + id(ems_status);
+          t += "\nAnmeldung: ";
+          t += code ? "per Kopplungscode" : "über Home Assistant";
+          t += id(ems_refresh).empty() ? " (nicht angemeldet)" : " (angemeldet)";
+          time_t bt = App.get_build_time();
+          t += "  ·  Firmware vom " + ESPTime::from_epoch_local(bt).strftime("%d.%m.%Y %H:%M");
+          lv_label_set_text(id(ems_set_info), t.c_str());
+          lv_label_set_text(id(ems_set_logout_label), code ? "Neu koppeln" : "Neu anmelden");
+
+  # Kopplungsbild (nur ems_login: code und noch nicht angemeldet)
+  - id: ems_render_pair
+    then:
+      - lambda: |-
+          bool show = std::string("${ems_login}") == "code" && id(ems_refresh).empty();
+          lv_obj_set_hidden(id(ems_pair_overlay), !show);
+          if (!show) return;
+          lv_label_set_text(id(ems_pair_code_label),
+              id(ems_pair_code).empty() ? "––– –––" : id(ems_pair_code).c_str());
+          std::string root = id(ems_root).empty() ? std::string("${ems_url}") : id(ems_root);
+          std::string steps = "1. EMS im Browser öffnen: " + root +
+              "\n2. Benutzermenü → Mein Konto → „Gerät koppeln“"
+              "\n3. Code eingeben und bestätigen"
+              "\n\nDas Display bekommt die Rechte des Kontos, mit dem du koppelst. "
+              "Der Code gilt 10 Minuten, danach erscheint ein neuer.";
+          lv_label_set_text(id(ems_pair_steps), steps.c_str());
+
   - id: ems_render_status
     then:
       - lambda: |-
+          lv_label_set_text(id(ems_pair_status), id(ems_status).c_str());
           lv_label_set_text(id(ems_status_label), id(ems_status).c_str());
           lv_obj_set_style_bg_color(id(ems_status_dot),
               lv_color_hex(id(ems_ok) ? 0x25b366 : 0xef5a5a), LV_PART_MAIN);
@@ -1602,6 +2059,7 @@ text_sensor:
 
 sensor:
   - platform: wifi_signal
+    id: ems_wifi_rssi
     name: WLAN-Signal
     update_interval: 60s
     entity_category: diagnostic

@@ -1,6 +1,13 @@
-# EMS Core: Anmeldung über Home Assistant, Datenabruf direkt beim EMS.
+# EMS Core: Anmeldung beim EMS, Datenabruf direkt beim EMS.
 #
-# Ablauf
+# Zwei Wege zur Anmeldung (Substitution ems_login):
+#  - ha (Standard): über Home Assistant, siehe unten.
+#  - code: ohne Home Assistant. Das Display zeigt einen 6-stelligen Code, den
+#    du in der EMS-Weboberfläche unter „Mein Konto → Gerät koppeln“ eingibst
+#    (POST /api/v1/auth/device/start, dann alle ${ems_poll_interval}
+#    /api/v1/auth/device/token). ems_url muss gesetzt sein.
+#
+# Ablauf mit Home Assistant
 #  1. Beim ersten Start (noch keine Anmeldung gespeichert) ruft das Display in
 #     Home Assistant die Aktion ems_core.display_login auf. HA legt im EMS mit
 #     dem dort hinterlegten EMS-Zugang eine eigene Anmeldung für dieses Display
@@ -11,7 +18,7 @@
 #     GET /api/v1/integration/display ab, alle 5 min (und beim Öffnen der
 #     Seite Verlauf) GET /api/v1/integration/display/energy.
 #  3. Lehnt das EMS die Anmeldung ab (im EMS widerrufen, Passwort geändert),
-#     wird sie gelöscht und neu bei Home Assistant angefragt.
+#     wird sie gelöscht und neu angefragt (bei Home Assistant bzw. neuer Code).
 #
 # Voraussetzungen: Integration „EMS Core“ ab 0.9 in Home Assistant, ems-stack
 # mit /integration/display, und in HA unter ESPHome → Gerät → Konfigurieren
@@ -23,6 +30,8 @@ substitutions:
   # leer = Adresse aus Home Assistant; sonst z. B. http://192.168.10.7:8090
   ems_url: ""
   ems_poll_interval: 10s
+  # ha = Anmeldung über Home Assistant, code = Kopplungscode ohne Home Assistant
+  ems_login: ha
 
 api:
   on_client_connected:
@@ -67,13 +76,23 @@ globals:
     initial_value: '""'
   - id: ems_status
     type: std::string
-    initial_value: '"Warte auf Home Assistant …"'
+    initial_value: 'std::string("${ems_login}") == "code" ? "Verbinde mit dem EMS …" : "Warte auf Home Assistant …"'
   - id: ems_ok
     type: bool
     initial_value: "false"
   - id: ems_login_pending
     type: bool
     initial_value: "false"
+  # Kopplung ohne Home Assistant (nur RAM): Gerätecode, angezeigter Code, gültig bis
+  - id: ems_device_code
+    type: std::string
+    initial_value: '""'
+  - id: ems_pair_code
+    type: std::string
+    initial_value: '""'
+  - id: ems_pair_until
+    type: uint32_t
+    initial_value: "0"
   # Sprachsteuerung hört gerade zu: Abruf pausieren (setzt das Sprachpaket)
   - id: ems_voice_busy
     type: bool
@@ -114,13 +133,32 @@ button:
     icon: mdi:account-key
     entity_category: config
     on_press:
+      - script.execute: ems_logout
+
+script:
+  # Anmeldung verwerfen und neu anmelden (Knopf in HA und Einstellungen am Display)
+  - id: ems_logout
+    then:
       - lambda: |-
           id(ems_refresh) = "";
           id(ems_access) = "";
+          id(ems_auth_header) = "";
           id(ems_access_until) = 0;
-      - script.execute: ems_login_via_ha
+          id(ems_device_code) = "";
+          id(ems_pair_code) = "";
+      - script.execute: ems_login
 
-script:
+  # Anmeldung je nach ems_login
+  - id: ems_login
+    then:
+      - if:
+          condition:
+            lambda: return std::string("${ems_login}") == "code";
+          then:
+            - script.execute: ems_login_via_code
+          else:
+            - script.execute: ems_login_via_ha
+
   # Statuszeile setzen (UI liest id(ems_status))
   - id: ems_set_status
     parameters:
@@ -139,7 +177,8 @@ script:
     then:
       - if:
           condition:
-            lambda: return !id(ems_refresh).empty() || id(ems_login_pending);
+            lambda: |-
+              return std::string("${ems_login}") == "code" || !id(ems_refresh).empty() || id(ems_login_pending);
           then:
             - script.stop: ems_login_via_ha
       - if:
@@ -204,6 +243,113 @@ script:
                 text: "Keine Antwort von Home Assistant: beim ESPHome-Gerät Aktionen erlauben"
                 ok: false
 
+  # 1b. Kopplung ohne Home Assistant: Code holen, anzeigen, auf Freigabe warten
+  - id: ems_login_via_code
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: return !id(ems_refresh).empty();
+          then:
+            - script.stop: ems_login_via_code
+      - script.execute: ems_render_pair
+      - lambda: |-
+          std::string root = "${ems_url}";
+          while (!root.empty() && root.back() == '/') root.pop_back();
+          id(ems_root) = root;
+      - if:
+          condition:
+            lambda: return id(ems_root).empty();
+          then:
+            - script.execute:
+                id: ems_set_status
+                text: "ems_url fehlt in der Konfiguration (z. B. http://192.168.1.20:8090)"
+                ok: false
+            - script.stop: ems_login_via_code
+      # Code noch gültig: nur nachfragen, ob er im EMS bestätigt wurde
+      - if:
+          condition:
+            lambda: return !id(ems_device_code).empty() && (int32_t) (id(ems_pair_until) - millis()) > 0;
+          then:
+            - script.execute: ems_pair_check
+            - script.stop: ems_login_via_code
+      - http_request.post:
+          url: !lambda return id(ems_root) + "/api/v1/auth/device/start";
+          request_headers:
+            Content-Type: application/json
+          json: !lambda root["device_name"] = "${ems_display_name}";
+          capture_response: true
+          max_response_buffer_size: 1kB
+          on_response:
+            then:
+              - lambda: |-
+                  int code = response->status_code;
+                  if (code == 200) {
+                    JsonDocument doc = json::parse_json(body);
+                    std::string dc = doc["device_code"] | "";
+                    std::string uc = doc["user_code"] | "";
+                    uint32_t ttl = doc["expires_in"] | 600;
+                    if (dc.empty() || uc.size() != 6) { id(ems_set_status).execute("EMS: unerwartete Antwort beim Koppeln", false); return; }
+                    id(ems_device_code) = dc;
+                    id(ems_pair_code) = uc.substr(0, 3) + " " + uc.substr(3);
+                    id(ems_pair_until) = millis() + (ttl > 30 ? ttl - 15 : ttl) * 1000UL;
+                    id(ems_set_status).execute("Kopplungscode " + id(ems_pair_code) + " im EMS eingeben", false);
+                  } else if (code == 404) {
+                    id(ems_set_status).execute("EMS zu alt für die Kopplung - bitte EMS aktualisieren", false);
+                  } else if (code == 429) {
+                    id(ems_set_status).execute("EMS: zu viele offene Kopplungen, gleich nochmal", false);
+                  } else {
+                    id(ems_set_status).execute("EMS antwortet HTTP " + std::to_string(code), false);
+                  }
+                  id(ems_render_pair).execute();
+          on_error:
+            - script.execute:
+                id: ems_set_status
+                text: "EMS nicht erreichbar - stimmt ems_url?"
+                ok: false
+
+  - id: ems_pair_check
+    mode: single
+    then:
+      - http_request.post:
+          url: !lambda return id(ems_root) + "/api/v1/auth/device/token";
+          request_headers:
+            Content-Type: application/json
+          json: !lambda root["device_code"] = id(ems_device_code);
+          capture_response: true
+          max_response_buffer_size: 2kB
+          on_response:
+            then:
+              - lambda: |-
+                  if (response->status_code != 200) {
+                    id(ems_set_status).execute("EMS antwortet HTTP " + std::to_string(response->status_code), false);
+                    return;
+                  }
+                  JsonDocument doc = json::parse_json(body);
+                  std::string st = doc["status"] | "";
+                  if (st == "approved") {
+                    std::string refresh = doc["refresh_token"] | "";
+                    std::string tok = doc["access_token"] | "";
+                    uint32_t ttl = doc["expires_in"] | 1800;
+                    if (refresh.empty()) { id(ems_set_status).execute("EMS: Kopplung ohne Anmeldung", false); return; }
+                    id(ems_base) = id(ems_root);
+                    id(ems_refresh) = refresh;
+                    id(ems_access) = tok;
+                    id(ems_auth_header) = tok.empty() ? "" : "Bearer " + tok;
+                    id(ems_access_until) = tok.empty() ? 0 : millis() + ttl * 1000UL;
+                    id(ems_device_code) = "";
+                    id(ems_pair_code) = "";
+                    id(ems_set_status).execute("Gekoppelt, lade Daten …", false);
+                    id(ems_render_pair).execute();
+                    id(ems_poll).execute();
+                  } else if (st == "expired") {
+                    id(ems_device_code) = "";
+                    id(ems_pair_code) = "";
+                    id(ems_set_status).execute("Code abgelaufen, hole neuen …", false);
+                    id(ems_render_pair).execute();
+                    id(ems_login_via_code).execute();
+                  }
+
   # 2. Abruf: bei Bedarf erst Access-Token erneuern, dann Momentaufnahme
   - id: ems_poll
     mode: single
@@ -212,7 +358,7 @@ script:
           condition:
             lambda: return id(ems_refresh).empty();
           then:
-            - script.execute: ems_login_via_ha
+            - script.execute: ems_login
             - script.stop: ems_poll
       - lambda: |-
           // Substitution ems_url hat Vorrang vor der Adresse aus Home Assistant
@@ -252,11 +398,11 @@ script:
                     id(ems_access_until) = millis() + ttl * 1000UL;
                     id(ems_fetch).execute();
                   } else if (code == 401) {
-                    // im EMS widerrufen oder abgelaufen: neu über Home Assistant
+                    // im EMS widerrufen oder abgelaufen: neu anmelden
                     id(ems_refresh) = "";
                     id(ems_access) = "";
-                    id(ems_set_status).execute("Anmeldung im EMS widerrufen, frage Home Assistant …", false);
-                    id(ems_login_via_ha).execute();
+                    id(ems_set_status).execute("Anmeldung im EMS widerrufen, melde neu an …", false);
+                    id(ems_login).execute();
                   } else {
                     id(ems_set_status).execute("EMS antwortet HTTP " + std::to_string(code), false);
                   }
@@ -426,11 +572,11 @@ interval:
             wifi.connected:
           then:
             - script.execute: ems_fetch_energy
-  # ohne Anmeldung regelmäßig erneut bei Home Assistant fragen
+  # ohne Anmeldung regelmäßig erneut anfragen (Home Assistant bzw. Kopplungscode)
   - interval: 60s
     then:
       - if:
           condition:
             lambda: return id(ems_refresh).empty();
           then:
-            - script.execute: ems_login_via_ha
+            - script.execute: ems_login
