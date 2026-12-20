@@ -14,7 +14,9 @@
 substitutions:
   # okay_nabu, hey_jarvis, hey_mycroft oder alexa (deutsche Modelle gibt es nicht)
   ems_wake_word: okay_nabu
-  ems_volume: "2.0"
+  # Lautstärke der Antworten beim Start; danach in HA am Mediaplayer
+  # „Lautsprecher“ des Displays einstellbar
+  ems_volume_pct: "90%"
   # Verstärkung des Mikrofons für die Spracherkennung (1–8). Zu hoch
   # übersteuert und Whisper erkennt Unsinn („Bye.“), zu niedrig hört es nichts.
   ems_voice_gain: "2"
@@ -62,6 +64,26 @@ speaker:
     channel: mono
     sample_rate: 16000
     bits_per_sample: 16bit
+    buffer_duration: 1s
+  - platform: resampler
+    id: ems_spk_resampler
+    output_speaker: ems_speaker
+
+# Antworten von Assist als Datei über den Mediaplayer: er lädt die Antwort
+# über HTTP in einen großen Puffer und spielt erst dann ab. Vorher lief der
+# Ton direkt über die API-Verbindung in den Lautsprecher und stockte, wenn
+# WLAN oder Display kurz hinterherkamen.
+media_player:
+  - platform: speaker
+    id: ems_player
+    name: Lautsprecher
+    buffer_size: 400000
+    volume_initial: ${ems_volume_pct}
+    announcement_pipeline:
+      speaker: ems_spk_resampler
+      format: WAV
+      sample_rate: 16000
+      num_channels: 1
 
 micro_wake_word:
   id: ems_mww
@@ -82,11 +104,10 @@ voice_assistant:
   microphone:
     microphone: ems_mic
     gain_factor: ${ems_voice_gain}
-  speaker: ems_speaker
+  media_player: ems_player
   micro_wake_word: ems_mww
   noise_suppression_level: 2
   auto_gain: 31dBFS
-  volume_multiplier: ${ems_volume}
   on_client_connected:
     - if:
         condition:
@@ -127,6 +148,11 @@ voice_assistant:
         condition:
           not: voice_assistant.is_running
         timeout: 30s
+    # Antwort zu Ende abspielen lassen, erst dann Verstärker aus
+    - wait_until:
+        condition:
+          lambda: return id(ems_player)->state != media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
+        timeout: 60s
     - script.execute: ems_voice_rearm
     - delay: 4s
     - lvgl.widget.hide: ems_voice_box
