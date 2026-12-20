@@ -387,6 +387,8 @@ lvgl:
               condition:
                 lambda: return tab == id(ems_tab_history);
               then:
+                # erst zeichnen (leert die Fläche, sonst steht dort Speichermüll)
+                - script.execute: ems_draw_history
                 - script.execute: ems_fetch_energy
         tabs:
           # Start: Energiefluss als Sankey (Jetzt / Heute), rechts Tagesbilanz und Preis
@@ -628,6 +630,15 @@ lvgl:
                   text: ""
                   text_color: ems_c_muted
                   align: TOP_RIGHT
+              # fester Tarif: Hinweis statt leerer Seite
+              - label:
+                  id: ems_price_info
+                  hidden: true
+                  width: 700
+                  long_mode: WRAP
+                  text_align: CENTER
+                  align: CENTER
+                  text: ""
               - obj:
                   id: ems_price_chart
                   width: 780
@@ -1654,6 +1665,20 @@ script:
             set(id(ems_price_range), "");
             set(id(ems_price_title), pr["dynamic"] | false ? "Strompreis: noch keine Preise" : "Strompreis: fester Tarif");
           }
+          {
+            std::string info;
+            if (!have) {
+              info = pr["ct"].isNull() ? std::string("–") : de(pr["ct"].as<double>(), 1) + " ct/kWh";
+              std::string src = txt(pr["source"]);
+              if (!src.empty()) info += "\n" + src;
+              info += (pr["dynamic"] | false)
+                  ? "\n\nDer Anbieter hat noch keine Stundenpreise geliefert."
+                  : "\n\nBei festem Tarif kostet jede Stunde gleich viel, darum gibt es hier keine Balken. "
+                    "Mit einem dynamischen Tarif im EMS (z. B. Tibber, Octopus) stehen hier die Preise der nächsten Stunden.";
+            }
+            set(id(ems_price_info), info);
+            lv_obj_set_hidden(id(ems_price_info), have);
+          }
   # --- Sankey: Energiefluss Jetzt (W) oder Heute (kWh) ----------------------
   - id: ems_draw_sankey
     then:
@@ -1817,12 +1842,32 @@ script:
           lv_obj_invalidate(cv);
 
   # --- Verlauf: Balken gemessen, Linien Prognose ----------------------------
+  # Verlauf leeren und Hinweis zeigen (vor den ersten Daten, bei Fehlern)
+  - id: ems_hist_message
+    parameters:
+      text: string
+    then:
+      - lambda: |-
+          lv_canvas_fill_bg(id(ems_hist), lv_color_hex(0x0a1819), LV_OPA_COVER);
+          lv_label_set_text(id(ems_hist_sum), text.c_str());
+          lv_label_set_text(id(ems_hist_legend), "");
+
   - id: ems_draw_history
     then:
       - lambda: |-
-          if (id(ems_energy_body).empty()) return;
+          if (id(ems_energy_body).empty()) {
+            id(ems_hist_message).execute("Lade Verlauf …");
+            return;
+          }
           JsonDocument doc = json::parse_json(id(ems_energy_body));
-          if (!doc["v"].is<int>()) return;
+          if (!doc["v"].is<int>()) {
+            id(ems_hist_message).execute("Verlauf: unerwartete Antwort vom EMS");
+            return;
+          }
+          if (lv_canvas_get_draw_buf(id(ems_hist))->header.cf != LV_COLOR_FORMAT_RGB565) {
+            id(ems_hist_message).execute("Verlauf: Bildformat nicht unterstützt");
+            return;
+          }
           auto de = [](double v, int dec) -> std::string {
             char b[24];
             snprintf(b, sizeof(b), "%.*f", dec, v);

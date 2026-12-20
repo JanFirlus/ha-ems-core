@@ -458,7 +458,7 @@ script:
           request_headers:
             Authorization: !lambda return id(ems_auth_header).c_str();
           capture_response: true
-          max_response_buffer_size: 4kB
+          max_response_buffer_size: 8kB
           on_response:
             then:
               - lambda: |-
@@ -467,7 +467,14 @@ script:
                     id(ems_draw_history).execute();
                   } else {
                     ESP_LOGW("ems", "Verlauf: HTTP %d", response->status_code);
+                    id(ems_hist_message).execute(response->status_code == 404
+                        ? std::string("Verlauf: EMS zu alt, bitte aktualisieren")
+                        : "Verlauf: EMS antwortet HTTP " + std::to_string(response->status_code));
                   }
+          on_error:
+            - script.execute:
+                id: ems_hist_message
+                text: "Verlauf: EMS nicht erreichbar"
 
   # Befehle ans EMS (Lademodus: PATCH, Pause/Fortsetzen: POST). Rechte prüft das EMS.
   - id: ems_patch
