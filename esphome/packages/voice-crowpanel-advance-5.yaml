@@ -15,6 +15,9 @@ substitutions:
   # okay_nabu, hey_jarvis, hey_mycroft oder alexa (deutsche Modelle gibt es nicht)
   ems_wake_word: okay_nabu
   ems_volume: "2.0"
+  # Verstärkung des Mikrofons für die Spracherkennung (1–8). Zu hoch
+  # übersteuert und Whisper erkennt Unsinn („Bye.“), zu niedrig hört es nichts.
+  ems_voice_gain: "2"
 
 esphome:
   on_boot:
@@ -47,6 +50,8 @@ microphone:
     sample_rate: 16000
     bits_per_sample: 16bit
     channel: left
+    # PDM-Mikrofone liefern einen Gleichanteil, der die Erkennung verschlechtert
+    correct_dc_offset: true
 
 speaker:
   - platform: i2s_audio
@@ -66,6 +71,9 @@ micro_wake_word:
   models:
     - model: ${ems_wake_word}
   on_wake_word_detected:
+    # EMS-Abruf ruht, solange zugehört wird (blockiert sonst bis 1 s und
+    # reißt Lücken in den Ton, der an Home Assistant geht)
+    - lambda: id(ems_voice_busy) = true;
     - voice_assistant.start:
         wake_word: !lambda return wake_word;
 
@@ -73,7 +81,7 @@ voice_assistant:
   id: ems_va
   microphone:
     microphone: ems_mic
-    gain_factor: 4
+    gain_factor: ${ems_voice_gain}
   speaker: ems_speaker
   micro_wake_word: ems_mww
   noise_suppression_level: 2
@@ -173,6 +181,7 @@ switch:
 script:
   - id: ems_voice_rearm
     then:
+      - lambda: id(ems_voice_busy) = false;
       - lambda: |-
           uint8_t cmd[1] = {249};         // Verstärker aus
           id(bus_a).write(0x30, cmd, 1);
