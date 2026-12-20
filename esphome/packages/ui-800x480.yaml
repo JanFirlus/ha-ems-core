@@ -1207,7 +1207,8 @@ script:
   - id: ems_backlight_update
     then:
       - lambda: |-
-          bool idle = id(ems_lvgl)->is_idle((uint32_t) id(ems_bl_dim_after).state * 1000);
+          // LVGL direkt fragen: LvglComponent::is_idle(ms) fehlt in manchen ESPHome-Versionen
+          bool idle = lv_display_get_inactive_time(nullptr) > (uint32_t) id(ems_bl_dim_after).state * 1000;
           bool night = false;
           auto now = id(ems_time).now();
           if (id(ems_night_enabled).state && now.is_valid()) {
