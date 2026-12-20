@@ -559,24 +559,37 @@ lvgl:
                   width: 56
                   height: 40
                   align: TOP_LEFT
-                  x: 230
+                  x: 196
                   bg_color: ems_c_surface2
                   widgets:
                     - label: { text: "\U000F0142", align: CENTER }
                   on_click:
                     - lambda: id(ems_energy_offset) += 1;
                     - script.execute: ems_fetch_energy
+              # Meldungen (Laden, Fehler); sonst leer
               - label:
                   id: ems_hist_sum
                   text: ""
                   text_align: RIGHT
                   align: TOP_RIGHT
+              # Tabelle: kWh gemessen, Hochrechnung, Prognose (Stand 0 Uhr),
+              # Abweichung; je Spalte Kopf (grau) und zwei Zeilen PV/Haus
+              - label: { id: ems_hist_h0, text: "", text_color: ems_c_muted, align: TOP_LEFT, x: 266, y: 0, width: 44 }
+              - label: { id: ems_hist_c0, text: "", align: TOP_LEFT, x: 266, y: 21, width: 44 }
+              - label: { id: ems_hist_h1, text: "", text_color: ems_c_muted, text_align: RIGHT, align: TOP_LEFT, x: 318, y: 0, width: 88 }
+              - label: { id: ems_hist_c1, text: "", text_align: RIGHT, align: TOP_LEFT, x: 318, y: 21, width: 88 }
+              - label: { id: ems_hist_h2, text: "", text_color: ems_c_muted, text_align: RIGHT, align: TOP_LEFT, x: 412, y: 0, width: 122 }
+              - label: { id: ems_hist_c2, text: "", text_align: RIGHT, align: TOP_LEFT, x: 412, y: 21, width: 122 }
+              - label: { id: ems_hist_h3, text: "", text_color: ems_c_muted, text_align: RIGHT, align: TOP_LEFT, x: 540, y: 0, width: 96 }
+              - label: { id: ems_hist_c3, text: "", text_align: RIGHT, align: TOP_LEFT, x: 540, y: 21, width: 96 }
+              - label: { id: ems_hist_h4, text: "", text_color: ems_c_muted, text_align: RIGHT, align: TOP_LEFT, x: 642, y: 0, width: 138 }
+              - label: { id: ems_hist_c4, text: "", text_align: RIGHT, align: TOP_LEFT, x: 642, y: 21, width: 138 }
               - canvas:
                   id: ems_hist
                   x: 0
-                  y: 50
+                  y: 64
                   width: 780
-                  height: 268
+                  height: 254
                   transparent: false
               - label:
                   id: ems_hist_legend
@@ -1851,6 +1864,9 @@ script:
           lv_canvas_fill_bg(id(ems_hist), lv_color_hex(0x0a1819), LV_OPA_COVER);
           lv_label_set_text(id(ems_hist_sum), text.c_str());
           lv_label_set_text(id(ems_hist_legend), "");
+          for (lv_obj_t *o : {id(ems_hist_h0), id(ems_hist_c0), id(ems_hist_h1), id(ems_hist_c1), id(ems_hist_h2),
+                              id(ems_hist_c2), id(ems_hist_h3), id(ems_hist_c3), id(ems_hist_h4), id(ems_hist_c4)})
+            lv_label_set_text(o, "");
 
   - id: ems_draw_history
     then:
@@ -1884,15 +1900,51 @@ script:
           lv_obj_set_hidden(id(ems_hist_next), offset >= (int) (doc["max_offset"] | 0));
           std::string title = doc["title"] | "";
           lv_label_set_text(id(ems_hist_title), title.c_str());
-          std::string sum = "PV " + kwh(doc["pv_kwh"]) + " (Prognose " + kwh(doc["pv_fc_kwh"]) + ")\n" +
-                            "Verbrauch " + kwh(doc["use_kwh"]) + " (Prognose " + kwh(doc["use_fc_kwh"]) + ")";
-          lv_label_set_text(id(ems_hist_sum), sum.c_str());
-          lv_label_set_text(id(ems_hist_legend),
-              "Balken: gemessen · Linie: Prognose · grün PV · hell Hausverbrauch (ohne Laden)");
+          // Tabelle statt Summenzeile: gemessen, Hochrechnung (gemessen +
+          // aktuelle Prognose für den Rest), Tagesprognose von 0 Uhr und
+          // Abweichung der Hochrechnung davon in kWh und %
+          lv_label_set_text(id(ems_hist_sum), "");
+          auto num = [&](JsonVariantConst v) -> std::string {
+            return v.isNull() ? std::string("–") : de(v.as<double>(), 1);
+          };
+          auto dev = [&](JsonVariantConst k, JsonVariantConst p) -> std::string {
+            if (k.isNull()) return "–";
+            auto sgn = [](double v, double eps) -> std::string { return v > eps ? "+" : (v < -eps ? "−" : ""); };
+            double kv = k.as<double>();
+            std::string out = sgn(kv, 0.05) + de(fabs(kv), 1);
+            if (!p.isNull()) out += " / " + sgn(p.as<double>(), 0.5) + de(fabs(p.as<double>()), 0) + " %";
+            return out;
+          };
+          bool fix_pv = !doc["pv_fix_kwh"].isNull(), fix_use = !doc["use_fix_kwh"].isNull();
+          auto prog = [&](const char *fix, const char *fc) -> std::string {
+            return doc[fix].isNull() ? num(doc[fc]) : num(doc[fix]);
+          };
+          std::string c1, c2, c4;
+          if (offset <= 0) c1 = num(doc["pv_kwh"]) + "\n" + num(doc["use_kwh"]);
+          if (offset == 0) c2 = num(doc["pv_proj_kwh"]) + "\n" + num(doc["use_proj_kwh"]);
+          if (offset <= 0 && (fix_pv || fix_use))
+            c4 = dev(doc["pv_dev_kwh"], doc["pv_dev_pct"]) + "\n" + dev(doc["use_dev_kwh"], doc["use_dev_pct"]);
+          std::string c3 = prog("pv_fix_kwh", "pv_fc_kwh") + "\n" + prog("use_fix_kwh", "use_fc_kwh");
+          lv_label_set_text(id(ems_hist_h0), "kWh");
+          lv_label_set_text(id(ems_hist_c0), "PV\nHaus");
+          lv_label_set_text(id(ems_hist_h1), offset <= 0 ? "gemessen" : "");
+          lv_label_set_text(id(ems_hist_c1), c1.c_str());
+          lv_label_set_text(id(ems_hist_h2), offset == 0 ? "Hochrechnung" : "");
+          lv_label_set_text(id(ems_hist_c2), c2.c_str());
+          lv_label_set_text(id(ems_hist_h3), "Prognose");
+          lv_label_set_text(id(ems_hist_c3), c3.c_str());
+          lv_label_set_text(id(ems_hist_h4), c4.empty() ? "" : "Abweichung");
+          lv_label_set_text(id(ems_hist_c4), c4.c_str());
+          bool has_fix = fix_pv || fix_use;
+          lv_label_set_text(id(ems_hist_legend), has_fix
+              ? (offset == 0 ? "Balken gemessen · Linie Prognose 0 Uhr · gestrichelt aktuell · grün PV · hell Haus ohne Laden"
+                             : "Balken gemessen · Linie Prognose von 0 Uhr · grün PV · hell Hausverbrauch (ohne Laden)")
+              : "Balken: gemessen · Linie: Prognose · grün PV · hell Hausverbrauch (ohne Laden)");
 
           JsonArrayConst pv = doc["pv"], use = doc["use"], pv_fc = doc["pv_fc"], use_fc = doc["use_fc"];
+          JsonArrayConst pv_fix = doc["pv_fix"], use_fix = doc["use_fix"];
           double top = 0;
-          for (JsonArrayConst a : {pv, use, pv_fc, use_fc})
+          for (JsonArrayConst a : {pv, use, pv_fc, use_fc, pv_fix, use_fix})
             for (JsonVariantConst v : a) if (!v.isNull()) top = std::max(top, v.as<double>());
           // runde Skala in 0,5-kWh-Schritten
           top = std::max(0.5, ceil(top / 500.0) * 0.5);
@@ -1938,24 +1990,42 @@ script:
             if (!pv[h].isNull()) rect(x0, (int) ypos(pv[h].as<double>()), x0 + bw, T + (int) ph, 0x25b366, 0.9f);
             if (!use[h].isNull()) rect(x0 + bw + 2, (int) ypos(use[h].as<double>()), x0 + 2 * bw + 2, T + (int) ph, 0xc3ccd6, 0.75f);
           }
-          // Prognose als Linie durch die Stundenmitten
-          auto line = [&](JsonArrayConst a, uint32_t c) {
-            for (int h = 0; h < 23; h++) {
+          // Prognose als Linie durch die Stundenmitten, ab Stunde "from";
+          // gestrichelt = aktuelle Prognose neben der eingefrorenen von 0 Uhr
+          auto line = [&](JsonArrayConst a, uint32_t c, bool dashed, int from) {
+            if (a.isNull()) return;
+            float run = 0;
+            for (int h = std::max(from, 0); h < 23; h++) {
               if (a[h].isNull() || a[h + 1].isNull()) continue;
               float xa = L + (h + 0.5f) * sw, xb = L + (h + 1.5f) * sw;
               float ya = ypos(a[h].as<double>()), yb = ypos(a[h + 1].as<double>());
+              float len = sqrtf((xb - xa) * (xb - xa) + (yb - ya) * (yb - ya));
               int steps = (int) std::max(fabsf(xb - xa), fabsf(yb - ya)) * 2 + 1;
               for (int k = 0; k <= steps; k++) {
+                if (dashed && fmodf(run + len * k / steps, 12.0f) >= 7.0f) continue;
                 float x = xa + (xb - xa) * k / steps, y = ya + (yb - ya) * k / steps;
                 for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
                   float d = sqrtf((float) (dx * dx + dy * dy));
                   blend((int) roundf(x) + dx, (int) roundf(y) + dy, c, d < 0.5f ? 1.0f : (d < 1.2f ? 0.5f : 0.15f));
                 }
               }
+              run += len;
             }
           };
-          line(pv_fc, 0x9be8bd);
-          line(use_fc, 0xe6b95c);
+          if (has_fix) {
+            line(pv_fix, 0x9be8bd, false, 0);
+            line(use_fix, 0xe6b95c, false, 0);
+            // heute: aktuelle Prognose ab der laufenden Stunde, Zukunft ganz,
+            // vergangene Tage nur die eingefrorene
+            if (offset >= 0) {
+              int from = offset == 0 ? std::max(now_hour, 0) : 0;
+              line(pv_fc, 0x9be8bd, true, from);
+              line(use_fc, 0xe6b95c, true, from);
+            }
+          } else {
+            line(pv_fc, 0x9be8bd, false, 0);
+            line(use_fc, 0xe6b95c, false, 0);
+          }
 
           // Achsen-Beschriftung (einmal anlegen)
           static lv_obj_t *hours[8] = {nullptr};
