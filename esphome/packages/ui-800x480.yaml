@@ -67,6 +67,7 @@ font:
           - "\U000F0415" # plus
           - "\U000F01B4" # delete
           - "\U000F012C" # check
+          - "\U000F0140" # chevron-down (Auswahllisten)
   # Leiste unten: Name mit Piktogramm
   - file: "gfonts://Roboto@500"
     id: ems_font_tab
@@ -1280,6 +1281,7 @@ lvgl:
                 - label: { text: "Dimmen nach", text_color: ems_c_muted, align: TOP_LEFT, y: 160 }
                 - dropdown:
                     id: ems_set_dim_after
+                    symbol: "\U000F0140"
                     align: TOP_LEFT
                     x: 220
                     y: 150
@@ -1309,6 +1311,7 @@ lvgl:
                 - label: { text: "von", text_color: ems_c_muted, align: TOP_LEFT, x: 300, y: 212 }
                 - dropdown:
                     id: ems_set_night_from
+                    symbol: "\U000F0140"
                     align: TOP_LEFT
                     x: 340
                     y: 202
@@ -1369,6 +1372,7 @@ lvgl:
                 - label: { text: "bis", text_color: ems_c_muted, align: TOP_LEFT, x: 476, y: 212 }
                 - dropdown:
                     id: ems_set_night_to
+                    symbol: "\U000F0140"
                     align: TOP_LEFT
                     x: 510
                     y: 202

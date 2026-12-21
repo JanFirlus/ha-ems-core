@@ -23,8 +23,9 @@
 substitutions:
   # Abfrage bei Home Assistant, solange das Display bedient wird
   home_poll_interval: "3"
-  # ohne Berührung nach so vielen Sekunden von den EMS-Seiten zurück zur
-  # Home-Seite (0 = nie)
+  # ohne Berührung nach so vielen Sekunden zurück zur Hauptansicht (0 = nie).
+  # Die Hauptansicht stellt man am Display ein (Zahnrad → Start) oder in Home
+  # Assistant beim Gerät unter Konfiguration („Hauptansicht“).
   home_return_after_s: "300"
   # Maße (Standard 10" 1024x600; 5" 800x480: siehe home-panel-5.yaml)
   home_top: 64
@@ -81,6 +82,10 @@ font:
       - "\U000F0415" # plus
 
 globals:
+  # Auswahl „Start“ in den Display-Einstellungen
+  - id: home_main_dd
+    type: lv_obj_t *
+    initial_value: nullptr
   # gewählter Raum (Bereichs-ID aus HA), bleibt nach Neustart
   - id: home_room
     type: std::string
@@ -151,7 +156,32 @@ esphome:
           lv_obj_set_hidden(id(ems_title), true);
           lv_obj_set_hidden(id(ems_home_btn), false);
           id(ems_home_open) = []() { id(home_show).execute(); };
+          // Einstellungen am Display (Zahnrad): Auswahl der Hauptansicht rechts
+          // neben „Dimmen nach“
+          lv_obj_t *card = lv_obj_get_parent(id(ems_set_dim_after)->obj);
+          lv_obj_t *lbl = lv_label_create(card);
+          lv_obj_set_style_text_font(lbl, id(ems_font)->get_lv_font(), LV_PART_MAIN);
+          lv_obj_set_style_text_color(lbl, lv_color_hex(0x8fa5a3), LV_PART_MAIN);
+          lv_label_set_text(lbl, "Start");
+          lv_obj_align(lbl, LV_ALIGN_TOP_LEFT, 440, 160);
+          lv_obj_t *dd = lv_dropdown_create(card);
+          lv_dropdown_set_options(dd, "Räume\nEnergie\nLaden\nVerlauf\nHeizung\nGeräte\nPreis");
+          lv_obj_set_width(dd, 200);
+          lv_dropdown_set_symbol(dd, "\U000F0140");
+          lv_obj_align(dd, LV_ALIGN_TOP_LEFT, 520, 150);
+          lv_obj_set_style_text_font(dd, id(ems_font)->get_lv_font(), LV_PART_MAIN);
+          lv_obj_set_style_text_font(lv_dropdown_get_list(dd), id(ems_font)->get_lv_font(), LV_PART_MAIN);
+          auto idx = id(home_main_view).active_index();
+          lv_dropdown_set_selected(dd, idx.has_value() ? *idx : 0);
+          lv_obj_add_event_cb(dd, [](lv_event_t *e) {
+            auto c = id(home_main_view).make_call();
+            c.set_index(lv_dropdown_get_selected((lv_obj_t *) lv_event_get_target(e)));
+            c.perform();
+          }, LV_EVENT_VALUE_CHANGED, nullptr);
+          id(home_main_dd) = dd;
       - script.execute: home_clock
+      # nach dem Start die eingestellte Hauptansicht zeigen
+      - script.execute: home_go_main
 
 interval:
   - interval: 1s
@@ -367,7 +397,37 @@ lvgl:
                     align: CENTER
                     hidden: true
 
+select:
+  - platform: template
+    id: home_main_view
+    name: Hauptansicht
+    icon: mdi:home-import-outline
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    options:
+      - Räume
+      - Energie
+      - Laden
+      - Verlauf
+      - Heizung
+      - Geräte
+      - Preis
+    initial_option: Räume
+    on_value:
+      - lambda: |-
+          if (id(home_main_dd) != nullptr) lv_dropdown_set_selected(id(home_main_dd), i);
+
 script:
+  # Hauptansicht zeigen: Räume oder eine EMS-Seite
+  - id: home_go_main
+    then:
+      - lambda: |-
+          auto idx = id(home_main_view).active_index();
+          int m = idx.has_value() ? (int) *idx : 0;
+          if (m <= 0) id(home_show).execute();
+          else id(home_open_ems).execute(m - 1);
+
   - id: home_show
     then:
       - lambda: |-
@@ -390,14 +450,16 @@ script:
           uint32_t now = millis();
           uint32_t idle = lv_display_get_inactive_time(nullptr);
           bool home = !lv_obj_is_hidden(id(home_root));
-          if (!home) {
-            if (${home_return_after_s} > 0 && idle > ${home_return_after_s} * 1000UL
-                && lv_obj_is_hidden(id(ems_settings_overlay))
-                && lv_obj_is_hidden(id(ems_dep_overlay))) {
-              id(home_show).execute();
-            }
+          // ohne Berührung zurück zur Hauptansicht
+          auto idx = id(home_main_view).active_index();
+          int m = idx.has_value() ? (int) *idx : 0;
+          bool at_main = m <= 0 ? home : (!home && (int) lv_tabview_get_tab_active(id(ems_tabs)) == m - 1);
+          if (!at_main && ${home_return_after_s} > 0 && idle > ${home_return_after_s} * 1000UL
+              && lv_obj_is_hidden(id(ems_settings_overlay)) && lv_obj_is_hidden(id(ems_dep_overlay))) {
+            id(home_go_main).execute();
             return;
           }
+          if (!home) return;
           // −/+ gedrückt: nach 1,2 s ohne weiteren Druck senden
           if (id(home_edit_idx) >= 0 && (int32_t) (now - id(home_edit_due)) >= 0) {
             int i = id(home_edit_idx);

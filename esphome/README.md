@@ -120,7 +120,11 @@ Startseite:
 −/+ sendet erst nach gut einer Sekunde ohne weiteren Druck, mehrere
 Schritte gehen also als ein Befehl raus. In den EMS-Seiten führt das
 **Haus-Symbol** oben links zurück; nach 5 Minuten ohne Berührung kehrt das
-Panel von selbst zur Startseite zurück (`home_return_after_s`, 0 = nie).
+Panel von selbst zur **Hauptansicht** zurück (`home_return_after_s`, 0 = nie).
+Welche Ansicht das ist, stellst du am Display ein: Zahnrad → **Start**
+(Räume, Energie, Laden, Verlauf, Heizung, Geräte oder Preis); in Home
+Assistant steht dieselbe Auswahl beim Gerät unter Konfiguration als
+„Hauptansicht“. Nach einem Neustart zeigt das Panel ebenfalls diese Ansicht.
 
 **Was auf dem Panel erscheint, stellst du in Home Assistant ein**, nicht in
 der Firmware (neue Geräte erscheinen ohne neues Flashen):
@@ -361,7 +365,7 @@ schickt die Antwort als Sprache zurück.
 | `ems_ui_width` / `ems_ui_height` | `800` / `480` | Bildschirmgröße; Home-Panel `1024` / `600` |
 | `home_poll_interval` | `3` | Home-Panel: Abfrage der Räume in Sekunden (gedimmt 15 s) |
 | `home_top`, `home_rail`, `home_tile_w`, `home_tile_h`, `home_chips_x`, `home_chips_w`, `home_date_x`, `home_hide_date` | Werte für 10" | Home-Panel: Maße der Kopfzeile, Raumleiste und Kacheln; `home-panel-5.yaml` setzt sie für 800×480 |
-| `home_return_after_s` | `300` | Home-Panel: von den EMS-Seiten zurück zur Startseite nach so vielen Sekunden ohne Berührung (0 = nie) |
+| `home_return_after_s` | `300` | Home-Panel: zurück zur Hauptansicht nach so vielen Sekunden ohne Berührung (0 = nie) |
 
 ## Fehlersuche
 
