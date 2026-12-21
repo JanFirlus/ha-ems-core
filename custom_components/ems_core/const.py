@@ -44,4 +44,6 @@ LEGACY_DEVICE_SUFFIXES = ("_value", "_online", "_time")
 
 SERVICE_SET_DEPARTURE = "set_departure"
 SERVICE_DISPLAY_LOGIN = "display_login"
+SERVICE_PANEL_STATE = "panel_state"
+SERVICE_PANEL_ACTION = "panel_action"
 ISSUE_OBSOLETE = "obsolete_entities"

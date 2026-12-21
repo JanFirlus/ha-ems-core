@@ -1,0 +1,845 @@
+# Home-Panel 1024x600: Räume und Geräte aus Home Assistant, dazu die EMS-Seiten.
+#
+# Startseite: oben Uhr, Datum, Energie jetzt (PV, Haus, Speicher, Netz) und
+# Außentemperatur; links die Räume (Bereiche aus Home Assistant), rechts die
+# Kacheln des gewählten Raums: Licht (antippen schaltet, Regler dimmt),
+# Schalter/Steckdosen/Ventilatoren, Rollläden (auf/stopp/zu), Thermostate
+# (Solltemperatur −/+), Szenen und Skripte, Zahlenwerte (−/+) und Sensoren.
+# „Energie“ unten links (oder Antippen der Energiewerte) öffnet die EMS-Seiten
+# aus ui-800x480.yaml, das Haus-Symbol oben links dort führt zurück.
+#
+# Welche Räume und Geräte erscheinen, legt Home Assistant fest (Bereiche und
+# Label „Panel“), siehe custom_components/ems_core/panel.py. Das Display fragt
+# dafür die Aktion ems_core.panel_state ab (alle ${home_poll_interval}, bei
+# gedimmtem Display seltener) und schaltet über ems_core.panel_action.
+#
+# Braucht: ui-800x480.yaml (mit ems_ui_width 1024 / ems_ui_height 600),
+# ems-core.yaml, Home Assistant mit EMS Core ab 0.13 und beim ESPHome-Gerät
+# „Aktionen ausführen“ erlaubt.
+
+substitutions:
+  # Abfrage bei Home Assistant, solange das Display bedient wird
+  home_poll_interval: "3"
+  # ohne Berührung nach so vielen Sekunden von den EMS-Seiten zurück zur
+  # Home-Seite (0 = nie)
+  home_return_after_s: "300"
+
+font:
+  # Piktogramme der Kacheln (Material Design Icons)
+  - file:
+      type: web
+      url: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+    id: home_icons
+    size: 36
+    bpp: 4
+    glyphs:
+      - "\U000F0335" # lightbulb
+      - "\U000F06E8" # lightbulb-on
+      - "\U000F07E7" # power-socket-eu
+      - "\U000F0210" # fan
+      - "\U000F111C" # window-shutter
+      - "\U000F111E" # window-shutter-open
+      - "\U000F0393" # thermostat
+      - "\U000F03D8" # palette (Szene)
+      - "\U000F1727" # script-text-play
+      - "\U000F12A8" # gesture-tap-button
+      - "\U000F066A" # tune-vertical (Zahl)
+      - "\U000F050F" # thermometer
+      - "\U000F058E" # water-percent
+      - "\U000F0241" # flash
+      - "\U000F029A" # gauge
+      - "\U000F033E" # lock
+      - "\U000F0FC6" # lock-open-variant
+      - "\U000F0208" # eye
+      - "\U000F02DC" # home
+      - "\U000F140B" # lightning-bolt (Energie)
+  # Knöpfe in den Kacheln
+  - file:
+      type: web
+      url: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+    id: home_icons_small
+    size: 28
+    bpp: 4
+    glyphs:
+      - "\U000F0143" # chevron-up
+      - "\U000F04DB" # stop
+      - "\U000F0140" # chevron-down
+      - "\U000F0374" # minus
+      - "\U000F0415" # plus
+
+globals:
+  # gewählter Raum (Bereichs-ID aus HA), bleibt nach Neustart
+  - id: home_room
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 48
+    initial_value: '""'
+  # letzte Antwort von ems_core.panel_state / panel_action
+  - id: home_body
+    type: std::string
+    initial_value: '""'
+  - id: home_err
+    type: std::string
+    initial_value: '""'
+  - id: home_rooms_sig
+    type: std::string
+    initial_value: '""'
+  - id: home_tiles_sig
+    type: std::string
+    initial_value: '""'
+  - id: home_room_ids
+    type: std::vector<std::string>
+  - id: home_room_btns
+    type: std::vector<lv_obj_t *>
+  - id: home_room_subs
+    type: std::vector<lv_obj_t *>
+  # je Kachel: Kachel, Symbol, Zustand, Wert (−/+), Regler
+  - id: home_t_obj
+    type: std::vector<lv_obj_t *>
+  - id: home_t_icon
+    type: std::vector<lv_obj_t *>
+  - id: home_t_state
+    type: std::vector<lv_obj_t *>
+  - id: home_t_value
+    type: std::vector<lv_obj_t *>
+  - id: home_t_slider
+    type: std::vector<lv_obj_t *>
+  # Abfrage läuft seit (millis, 0 = keine), letzte Abfrage
+  - id: home_pending_since
+    type: uint32_t
+    initial_value: "0"
+  - id: home_last_poll
+    type: uint32_t
+    initial_value: "0"
+  # −/+ an Thermostat/Zahl: erst nach kurzer Pause senden
+  - id: home_edit_idx
+    type: int
+    initial_value: "-1"
+  - id: home_edit_val
+    type: float
+    initial_value: "0"
+  - id: home_edit_due
+    type: uint32_t
+    initial_value: "0"
+
+esphome:
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          // Home-Seite über den EMS-Seiten, aber unter den Dialogen (Einstellungen, Abfahrt)
+          lv_obj_move_to_index(id(home_root), lv_obj_get_index(id(ems_tabs)) + 1);
+          // Räume untereinander, Kacheln in Reihen (Kinder entstehen erst zur Laufzeit)
+          lv_obj_set_flex_flow(id(home_rooms), LV_FLEX_FLOW_COLUMN);
+          lv_obj_set_flex_flow(id(home_tiles), LV_FLEX_FLOW_ROW_WRAP);
+          lv_obj_set_style_pad_row(id(home_rooms), 8, LV_PART_MAIN);
+          lv_obj_set_style_pad_row(id(home_tiles), 12, LV_PART_MAIN);
+          lv_obj_set_style_pad_column(id(home_tiles), 12, LV_PART_MAIN);
+          lv_obj_set_hidden(id(ems_title), true);
+          lv_obj_set_hidden(id(ems_home_btn), false);
+          id(ems_home_open) = []() { id(home_show).execute(); };
+      - script.execute: home_clock
+
+interval:
+  - interval: 1s
+    then:
+      - script.execute: home_tick
+  - interval: 5s
+    then:
+      - script.execute: home_render_ems
+  - interval: 20s
+    then:
+      - script.execute: home_clock
+
+lvgl:
+  style_definitions:
+    - id: home_tile_style
+      bg_color: ems_c_surface
+      bg_opa: COVER
+      border_color: ems_c_border
+      border_width: 1
+      radius: 14
+      pad_all: 12
+  widgets:
+    - obj:
+        id: home_root
+        x: 0
+        y: 0
+        width: 1024
+        height: 600
+        radius: 0
+        border_width: 0
+        pad_all: 0
+        bg_color: ems_c_bg
+        bg_opa: COVER
+        scrollable: false
+        widgets:
+          # --- Kopfzeile: Uhr, Datum, Energie jetzt, Außentemperatur ----------
+          - obj:
+              x: 0
+              y: 0
+              width: 1024
+              height: 64
+              radius: 0
+              border_width: 0
+              bg_color: ems_c_surface
+              pad_left: 16
+              pad_right: 8
+              scrollable: false
+              widgets:
+                - label:
+                    id: home_clock_label
+                    text: "--:--"
+                    text_font: ems_font_big
+                    align: LEFT_MID
+                - label:
+                    id: home_date_label
+                    text: ""
+                    text_color: ems_c_muted
+                    align: LEFT_MID
+                    x: 116
+                # Energie jetzt: antippen öffnet die EMS-Seite Start
+                - button:
+                    id: home_ems_btn
+                    x: 270
+                    width: 580
+                    height: 52
+                    align: LEFT_MID
+                    bg_color: ems_c_surface2
+                    shadow_opa: TRANSP
+                    border_width: 0
+                    radius: 12
+                    pad_left: 12
+                    pad_right: 12
+                    layout:
+                      type: FLEX
+                      flex_flow: ROW
+                      flex_align_main: SPACE_BETWEEN
+                      flex_align_cross: CENTER
+                    on_click:
+                      - script.execute: { id: home_open_ems, tab: 0 }
+                    widgets:
+                      - label: { text: "\U000F0A72", text_font: ems_icons, text_color: ems_c_pv }
+                      - label: { id: home_pv, text: "–", text_font: ems_font_title, width: 92 }
+                      - label: { text: "\U000F02DC", text_font: ems_icons, text_color: ems_c_home }
+                      - label: { id: home_house, text: "–", text_font: ems_font_title, width: 92 }
+                      - label: { id: home_bat_icon, text: "\U000F12A3", text_font: ems_icons, text_color: ems_c_battery }
+                      - label: { id: home_bat, text: "–", text_font: ems_font_title, width: 60 }
+                      - label: { text: "\U000F0D3E", text_font: ems_icons, text_color: ems_c_grid }
+                      - label: { id: home_grid, text: "–", text_font: ems_font_title, width: 104 }
+                - label:
+                    id: home_outdoor
+                    text: ""
+                    text_font: ems_font_title
+                    text_color: ems_c_muted
+                    align: RIGHT_MID
+                    x: -56
+                - button:
+                    width: 44
+                    height: 44
+                    align: RIGHT_MID
+                    bg_opa: TRANSP
+                    shadow_opa: TRANSP
+                    border_width: 0
+                    pad_all: 0
+                    widgets:
+                      - label:
+                          text: "\U000F0493"
+                          text_font: ems_icons
+                          text_color: ems_c_muted
+                          align: CENTER
+                    on_click:
+                      - script.execute: ems_settings_open
+          # --- Räume ----------------------------------------------------------
+          - obj:
+              x: 0
+              y: 64
+              width: 216
+              height: 536
+              radius: 0
+              border_width: 0
+              bg_color: ems_c_bg
+              pad_all: 0
+              scrollable: false
+              widgets:
+                - obj:
+                    id: home_rooms
+                    x: 0
+                    y: 0
+                    width: 216
+                    height: 460
+                    radius: 0
+                    border_width: 0
+                    bg_opa: TRANSP
+                    pad_all: 10
+                    scrollbar_mode: "OFF"
+                - button:
+                    id: home_energy_btn
+                    x: 10
+                    y: -10
+                    align: BOTTOM_LEFT
+                    width: 196
+                    height: 60
+                    radius: 12
+                    bg_color: ems_c_accent
+                    shadow_opa: TRANSP
+                    border_width: 0
+                    on_click:
+                      - script.execute: { id: home_open_ems, tab: 0 }
+                    widgets:
+                      - label:
+                          text: "\U000F140B"
+                          text_font: home_icons
+                          text_color: ems_c_bg
+                          align: LEFT_MID
+                      - label:
+                          text: "Energie"
+                          text_font: ems_font_title
+                          text_color: ems_c_bg
+                          align: LEFT_MID
+                          x: 46
+          # --- Kacheln des gewählten Raums -----------------------------------
+          - obj:
+              x: 216
+              y: 64
+              width: 808
+              height: 536
+              radius: 0
+              border_width: 0
+              bg_opa: TRANSP
+              pad_all: 0
+              scrollable: false
+              widgets:
+                - label:
+                    id: home_room_title
+                    text: ""
+                    text_font: ems_font_title
+                    text_color: ems_c_accent
+                    x: 12
+                    y: 14
+                    width: 360
+                    long_mode: DOT
+                - label:
+                    id: home_status
+                    text: "Warte auf Home Assistant …"
+                    text_color: ems_c_muted
+                    text_align: RIGHT
+                    align: TOP_RIGHT
+                    x: -14
+                    y: 16
+                    width: 420
+                    long_mode: DOT
+                - obj:
+                    id: home_tiles
+                    x: 0
+                    y: 48
+                    width: 808
+                    height: 488
+                    radius: 0
+                    border_width: 0
+                    bg_opa: TRANSP
+                    pad_left: 12
+                    pad_right: 12
+                    pad_top: 0
+                    pad_bottom: 12
+                    scrollbar_mode: "OFF"
+                - label:
+                    id: home_msg
+                    text: ""
+                    text_color: ems_c_muted
+                    text_align: CENTER
+                    long_mode: WRAP
+                    width: 580
+                    align: CENTER
+                    hidden: true
+
+script:
+  - id: home_show
+    then:
+      - lambda: |-
+          lv_obj_set_hidden(id(home_root), false);
+          id(home_last_poll) = 0;
+
+  # EMS-Seiten zeigen (tab: Seite, 0 = Start)
+  - id: home_open_ems
+    parameters:
+      tab: int
+    then:
+      - lambda: |-
+          lv_tabview_set_active(id(ems_tabs), tab, LV_ANIM_OFF);
+          lv_obj_set_hidden(id(home_root), true);
+
+  # jede Sekunde: Abfrage fällig? −/+ senden? zurück zur Home-Seite?
+  - id: home_tick
+    then:
+      - lambda: |-
+          uint32_t now = millis();
+          uint32_t idle = lv_display_get_inactive_time(nullptr);
+          bool home = !lv_obj_is_hidden(id(home_root));
+          if (!home) {
+            if (${home_return_after_s} > 0 && idle > ${home_return_after_s} * 1000UL
+                && lv_obj_is_hidden(id(ems_settings_overlay))
+                && lv_obj_is_hidden(id(ems_dep_overlay))) {
+              id(home_show).execute();
+            }
+            return;
+          }
+          // −/+ gedrückt: nach 1,2 s ohne weiteren Druck senden
+          if (id(home_edit_idx) >= 0 && (int32_t) (now - id(home_edit_due)) >= 0) {
+            int i = id(home_edit_idx);
+            id(home_edit_idx) = -1;
+            JsonDocument doc = json::parse_json(id(home_body));
+            JsonArrayConst tiles = doc["tiles"];
+            if (i < (int) tiles.size()) {
+              std::string e = tiles[i]["e"] | "";
+              std::string k = tiles[i]["k"] | "";
+              id(home_cmd).execute(e, std::string(k == "climate" ? "temp" : "set"), id(home_edit_val));
+            }
+            return;
+          }
+          if (id(home_edit_idx) >= 0) return;
+          if (!global_api_server->is_connected()) {
+            if (id(home_body).empty()) lv_label_set_text(id(home_status), "Warte auf Home Assistant …");
+            return;
+          }
+          if (id(home_pending_since) != 0) {
+            if (now - id(home_pending_since) > 15000) {
+              id(home_pending_since) = 0;
+              id(home_err) = "Keine Antwort von Home Assistant: beim ESPHome-Gerät Aktionen erlauben";
+              id(home_render_status).execute();
+            }
+            return;
+          }
+          uint32_t every = (idle > 60000 ? 15 : ${home_poll_interval}) * 1000UL;
+          if (id(home_last_poll) == 0 || now - id(home_last_poll) >= every) id(home_poll).execute();
+
+  - id: home_poll
+    mode: single
+    then:
+      - lambda: |-
+          id(home_last_poll) = millis();
+          id(home_pending_since) = millis();
+      - homeassistant.action:
+          action: ems_core.panel_state
+          data:
+            room: !lambda return id(home_room);
+          capture_response: true
+          on_success:
+            - lambda: |-
+                id(home_pending_since) = 0;
+                std::string s;
+                serializeJson(response["response"], s);
+                id(home_body) = s;
+                id(home_err) = "";
+            - script.execute: home_render
+          on_error:
+            - lambda: |-
+                id(home_pending_since) = 0;
+                ESP_LOGW("home", "ems_core.panel_state: %s", error.c_str());
+                id(home_err) = error.find("not found") != std::string::npos || error.find("nicht gefunden") != std::string::npos
+                    ? "Home Assistant: EMS Core ab 0.13 nötig" : "Home Assistant: " + error;
+            - script.execute: home_render_status
+
+  # Entität schalten; Antwort = neuer Zustand des Raums
+  - id: home_cmd
+    mode: queued
+    max_runs: 6
+    parameters:
+      entity: string
+      op: string
+      value: float
+    then:
+      - lambda: |-
+          ESP_LOGI("home", "%s %s %.2f", entity.c_str(), op.c_str(), value);
+          id(home_pending_since) = millis();
+          id(home_last_poll) = millis();
+      - homeassistant.action:
+          action: ems_core.panel_action
+          data:
+            entity_id: !lambda return entity;
+            op: !lambda return op;
+            value: !lambda |-
+              char b[20];
+              snprintf(b, sizeof(b), "%.2f", value);
+              return std::string(b);
+          capture_response: true
+          on_success:
+            - lambda: |-
+                id(home_pending_since) = 0;
+                std::string s;
+                serializeJson(response["response"], s);
+                id(home_body) = s;
+                id(home_err) = "";
+            - script.execute: home_render
+          on_error:
+            - lambda: |-
+                id(home_pending_since) = 0;
+                ESP_LOGW("home", "ems_core.panel_action: %s", error.c_str());
+                id(home_err) = "Home Assistant: " + error;
+                id(home_last_poll) = 0;
+            - script.execute: home_render_status
+
+  - id: home_render_status
+    then:
+      - lambda: |-
+          std::string s = id(home_err);
+          if (s.size() > 90) s = s.substr(0, 87) + "...";
+          lv_obj_set_style_text_color(id(home_status), lv_color_hex(s.empty() ? 0x8fa5a3 : 0xef5a5a), LV_PART_MAIN);
+          lv_label_set_text(id(home_status), s.c_str());
+          bool empty = id(home_t_obj).empty();
+          if (empty) {
+            std::string m = !id(home_err).empty() ? id(home_err)
+                : id(home_body).empty() ? std::string("Lade Räume aus Home Assistant …")
+                : std::string("In diesem Raum ist nichts fürs Panel.\nIn Home Assistant Geräten einen Bereich geben oder "
+                              "Entitäten das Label „Panel“ geben.");
+            lv_label_set_text(id(home_msg), m.c_str());
+          }
+          lv_obj_set_hidden(id(home_msg), !empty);
+
+  # Raum gewählt
+  - id: home_select_room
+    parameters:
+      idx: int
+    then:
+      - lambda: |-
+          if (idx < 0 || idx >= (int) id(home_room_ids).size()) return;
+          id(home_room) = id(home_room_ids)[idx];
+          id(home_edit_idx) = -1;
+          for (size_t i = 0; i < id(home_room_btns).size(); i++) {
+            lv_obj_set_style_bg_color(id(home_room_btns)[i], lv_color_hex((int) i == idx ? 0x153134 : 0x0f2527), LV_PART_MAIN);
+            lv_obj_set_style_border_width(id(home_room_btns)[i], (int) i == idx ? 2 : 0, LV_PART_MAIN);
+          }
+          lv_obj_clean(id(home_tiles));
+          id(home_t_obj).clear();
+          id(home_tiles_sig) = "";
+          id(home_body) = "";
+          id(home_render_status).execute();
+      - script.execute: home_poll
+
+  # Kachel angetippt / Knopf / Regler. op: 0 Kachel, 1 auf, 2 stopp, 3 zu,
+  # 4 minus, 5 plus, 6 Regler losgelassen (value = %)
+  - id: home_tile_event
+    parameters:
+      idx: int
+      op: int
+      value: float
+    then:
+      - lambda: |-
+          JsonDocument doc = json::parse_json(id(home_body));
+          JsonArrayConst tiles = doc["tiles"];
+          if (idx < 0 || idx >= (int) tiles.size() || idx >= (int) id(home_t_obj).size()) return;
+          JsonObjectConst t = tiles[idx];
+          std::string e = t["e"] | "", k = t["k"] | "";
+          if (t["na"] | false) return;
+          if (op == 0) {
+            if (k == "light" || k == "switch") {
+              // sofort sichtbar umschalten, Antwort aus HA folgt
+              bool on = !(t["on"] | false);
+              lv_obj_set_style_border_color(id(home_t_obj)[idx], lv_color_hex(on ? 0xe6b95c : 0x22474a), LV_PART_MAIN);
+              lv_obj_set_style_text_color(id(home_t_icon)[idx], lv_color_hex(on ? 0xe6b95c : 0x8fa5a3), LV_PART_MAIN);
+              id(home_cmd).execute(e, std::string("toggle"), 0.0f);
+            } else if (k == "scene" || k == "script" || k == "button") {
+              id(home_cmd).execute(e, std::string("toggle"), 0.0f);
+            }
+            // Thermostat, Rollladen, Schloss, Sensor: Antippen der Fläche macht nichts
+          } else if (op >= 1 && op <= 3 && k == "cover") {
+            id(home_cmd).execute(e, std::string(op == 1 ? "up" : op == 2 ? "stop" : "down"), 0.0f);
+          } else if ((op == 4 || op == 5) && !t["v"].isNull()) {
+            float step = t["st"] | 0.5f, lo = t["lo"] | 0.0f, hi = t["hi"] | 100.0f;
+            float v = id(home_edit_idx) == idx ? id(home_edit_val) : t["v"].as<float>();
+            v = roundf((v + (op == 5 ? step : -step)) / step) * step;
+            if (v < lo) v = lo;
+            if (v > hi) v = hi;
+            id(home_edit_idx) = idx;
+            id(home_edit_val) = v;
+            id(home_edit_due) = millis() + 1200;
+            int dec = step >= 1 ? 0 : step >= 0.1f ? 1 : 2;
+            char b[24];
+            snprintf(b, sizeof(b), "%.*f", dec, v);
+            std::string s = b;
+            for (auto &c : s) if (c == '.') c = ',';
+            std::string u = t["u"] | "";
+            if (!u.empty()) s += " " + u;
+            if (id(home_t_value)[idx]) lv_label_set_text(id(home_t_value)[idx], s.c_str());
+          } else if (op == 6 && k == "light") {
+            id(home_cmd).execute(e, std::string("brightness"), value);
+          }
+
+  # Raumliste und Kacheln aus id(home_body) aufbauen bzw. aktualisieren
+  - id: home_render
+    then:
+      - lambda: |-
+          JsonDocument doc = json::parse_json(id(home_body));
+          if (!doc["v"].is<int>()) return;
+          auto txt = [](JsonVariantConst v) -> std::string { return v.isNull() ? "" : v.as<std::string>(); };
+          const lv_font_t *f_norm = id(ems_font)->get_lv_font();
+          const lv_font_t *f_title = id(ems_font_title)->get_lv_font();
+          const lv_font_t *f_icon = id(home_icons)->get_lv_font();
+          const lv_font_t *f_small = id(home_icons_small)->get_lv_font();
+          const uint32_t C_TEXT = 0xeef0e8, C_MUTED = 0x8fa5a3, C_ACCENT = 0xe6b95c, C_BORDER = 0x22474a,
+                         C_SURF = 0x0f2527, C_SURF2 = 0x153134, C_BG = 0x0a1819;
+          auto label = [&](lv_obj_t *p, const lv_font_t *f, uint32_t col) {
+            lv_obj_t *l = lv_label_create(p);
+            lv_obj_set_style_text_font(l, f, LV_PART_MAIN);
+            lv_obj_set_style_text_color(l, lv_color_hex(col), LV_PART_MAIN);
+            lv_label_set_text(l, "");
+            return l;
+          };
+          auto plain = [&](lv_obj_t *o) {
+            lv_obj_remove_style_all(o);
+            lv_obj_set_scrollbar_mode(o, LV_SCROLLBAR_MODE_OFF);
+          };
+
+          // --- Räume ---------------------------------------------------------
+          std::string room = txt(doc["room"]);
+          id(home_room) = room;
+          JsonArrayConst rooms = doc["rooms"];
+          std::string sig;
+          for (JsonObjectConst r : rooms) sig += txt(r["id"]) + "\x1f" + txt(r["n"]) + "\x1e";
+          if (sig != id(home_rooms_sig)) {
+            id(home_rooms_sig) = sig;
+            lv_obj_clean(id(home_rooms));
+            id(home_room_ids).clear();
+            id(home_room_btns).clear();
+            id(home_room_subs).clear();
+            int i = 0;
+            for (JsonObjectConst r : rooms) {
+              lv_obj_t *b = lv_obj_create(id(home_rooms));
+              plain(b);
+              lv_obj_set_size(b, lv_pct(100), 62);
+              lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_MAIN);
+              lv_obj_set_style_radius(b, 12, LV_PART_MAIN);
+              lv_obj_set_style_border_color(b, lv_color_hex(C_ACCENT), LV_PART_MAIN);
+              lv_obj_set_style_border_side(b, LV_BORDER_SIDE_LEFT, LV_PART_MAIN);
+              lv_obj_set_style_pad_left(b, 14, LV_PART_MAIN);
+              lv_obj_set_style_pad_right(b, 8, LV_PART_MAIN);
+              lv_obj_set_clickable(b, true);
+              lv_obj_set_scrollable(b, false);
+              lv_obj_t *n = label(b, f_title, C_TEXT);
+              lv_obj_set_width(n, lv_pct(100));
+              lv_label_set_long_mode(n, LV_LABEL_LONG_MODE_DOTS);
+              lv_label_set_text(n, txt(r["n"]).c_str());
+              lv_obj_align(n, LV_ALIGN_TOP_LEFT, 0, 8);
+              lv_obj_t *sub = label(b, f_norm, C_MUTED);
+              lv_obj_align(sub, LV_ALIGN_BOTTOM_LEFT, 0, -7);
+              lv_obj_add_event_cb(b, [](lv_event_t *e) {
+                id(home_select_room).execute((int) (intptr_t) lv_event_get_user_data(e));
+              }, LV_EVENT_CLICKED, (void *) (intptr_t) i);
+              id(home_room_ids).push_back(txt(r["id"]));
+              id(home_room_btns).push_back(b);
+              id(home_room_subs).push_back(sub);
+              i++;
+            }
+          }
+          {
+            int i = 0;
+            std::string title;
+            for (JsonObjectConst r : rooms) {
+              if (i >= (int) id(home_room_btns).size()) break;
+              bool sel = txt(r["id"]) == room;
+              if (sel) title = txt(r["n"]);
+              lv_obj_t *b = id(home_room_btns)[i];
+              lv_obj_set_style_bg_color(b, lv_color_hex(sel ? C_SURF2 : C_SURF), LV_PART_MAIN);
+              lv_obj_set_style_border_width(b, sel ? 3 : 0, LV_PART_MAIN);
+              std::string sub = txt(r["t"]);
+              int on = r["on"] | 0;
+              if (on > 0) sub += (sub.empty() ? "" : " · ") + std::to_string(on) + " an";
+              lv_label_set_text(id(home_room_subs)[i], sub.c_str());
+              i++;
+            }
+            lv_label_set_text(id(home_room_title), title.c_str());
+          }
+
+          // --- Kacheln -------------------------------------------------------
+          JsonArrayConst tiles = doc["tiles"];
+          sig = room + "\x1d";
+          for (JsonObjectConst t : tiles)
+            sig += txt(t["e"]) + "\x1f" + txt(t["k"]) + (t["b"].isNull() ? "" : "b") + (t["v"].isNull() ? "" : "v") + "\x1e";
+          if (sig != id(home_tiles_sig)) {
+            id(home_tiles_sig) = sig;
+            id(home_edit_idx) = -1;
+            lv_obj_clean(id(home_tiles));
+            id(home_t_obj).clear(); id(home_t_icon).clear(); id(home_t_state).clear();
+            id(home_t_value).clear(); id(home_t_slider).clear();
+            static const lv_event_cb_t on_event = [](lv_event_t *e) {
+              int u = (int) (intptr_t) lv_event_get_user_data(e);
+              float v = 0;
+              if (u % 16 == 6) v = lv_slider_get_value((lv_obj_t *) lv_event_get_target(e));
+              id(home_tile_event).execute(u / 16, u % 16, v);
+            };
+            auto small_btn = [&](lv_obj_t *p, const char *icon, int w, int udata) {
+              lv_obj_t *b = lv_button_create(p);
+              lv_obj_set_size(b, w, 44);
+              lv_obj_set_style_bg_color(b, lv_color_hex(C_BORDER), LV_PART_MAIN);
+              lv_obj_set_style_shadow_opa(b, LV_OPA_TRANSP, LV_PART_MAIN);
+              lv_obj_set_style_radius(b, 10, LV_PART_MAIN);
+              lv_obj_set_style_pad_all(b, 0, LV_PART_MAIN);
+              lv_obj_t *l = label(b, f_small, C_TEXT);
+              lv_label_set_text(l, icon);
+              lv_obj_center(l);
+              lv_obj_add_event_cb(b, on_event, LV_EVENT_CLICKED, (void *) (intptr_t) udata);
+              return b;
+            };
+            int i = 0;
+            for (JsonObjectConst t : tiles) {
+              std::string k = txt(t["k"]);
+              lv_obj_t *o = lv_obj_create(id(home_tiles));
+              lv_obj_add_style(o, id(home_tile_style), LV_PART_MAIN);
+              lv_obj_set_size(o, 187, 150);
+              lv_obj_set_scrollable(o, false);
+              lv_obj_add_event_cb(o, on_event, LV_EVENT_CLICKED, (void *) (intptr_t) (i * 16));
+              lv_obj_t *ic = label(o, f_icon, C_MUTED);
+              lv_obj_align(ic, LV_ALIGN_TOP_LEFT, -2, -4);
+              lv_obj_t *st = label(o, f_norm, C_MUTED);
+              lv_obj_set_width(st, 110);
+              lv_obj_set_style_text_align(st, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
+              lv_label_set_long_mode(st, LV_LABEL_LONG_MODE_DOTS);
+              lv_obj_align(st, LV_ALIGN_TOP_RIGHT, 0, 0);
+              lv_obj_t *nm = label(o, f_norm, C_TEXT);
+              lv_obj_set_width(nm, lv_pct(100));
+              lv_label_set_text(nm, txt(t["n"]).c_str());
+              lv_obj_t *val = nullptr, *sl = nullptr;
+              bool controls = k == "cover" || !t["v"].isNull() || !t["b"].isNull() || k == "sensor";
+              if (controls) {
+                lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_DOTS);
+                lv_obj_align(nm, LV_ALIGN_TOP_LEFT, 0, 42);
+              } else {
+                lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_WRAP);
+                lv_obj_set_style_text_font(nm, f_title, LV_PART_MAIN);
+                lv_obj_align(nm, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+              }
+              if (k == "cover") {
+                lv_obj_t *b1 = small_btn(o, "\U000F0143", 49, i * 16 + 1);
+                lv_obj_align(b1, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+                lv_obj_t *b2 = small_btn(o, "\U000F04DB", 49, i * 16 + 2);
+                lv_obj_align(b2, LV_ALIGN_BOTTOM_MID, 0, 0);
+                lv_obj_t *b3 = small_btn(o, "\U000F0140", 49, i * 16 + 3);
+                lv_obj_align(b3, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+              } else if (!t["v"].isNull()) {
+                lv_obj_t *m = small_btn(o, "\U000F0374", 44, i * 16 + 4);
+                lv_obj_align(m, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+                lv_obj_t *p = small_btn(o, "\U000F0415", 44, i * 16 + 5);
+                lv_obj_align(p, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+                val = label(o, f_title, C_TEXT);
+                lv_obj_set_width(val, 75);
+                lv_obj_set_style_text_align(val, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+                lv_obj_align(val, LV_ALIGN_BOTTOM_MID, 0, -10);
+              } else if (!t["b"].isNull()) {
+                sl = lv_slider_create(o);
+                lv_obj_set_size(sl, 150, 12);
+                lv_slider_set_range(sl, 1, 100);
+                lv_obj_set_ext_click_area(sl, 16);
+                lv_obj_set_style_bg_color(sl, lv_color_hex(C_SURF2), LV_PART_MAIN);
+                lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_MAIN);
+                lv_obj_set_style_bg_color(sl, lv_color_hex(C_ACCENT), LV_PART_INDICATOR);
+                lv_obj_set_style_bg_color(sl, lv_color_hex(C_TEXT), LV_PART_KNOB);
+                lv_obj_set_style_pad_all(sl, 6, LV_PART_KNOB);
+                lv_obj_align(sl, LV_ALIGN_BOTTOM_MID, 0, -12);
+                lv_obj_add_event_cb(sl, on_event, LV_EVENT_RELEASED, (void *) (intptr_t) (i * 16 + 6));
+              } else if (k == "sensor") {
+                val = label(o, f_title, C_TEXT);
+                lv_obj_set_width(val, lv_pct(100));
+                lv_label_set_long_mode(val, LV_LABEL_LONG_MODE_DOTS);
+                lv_obj_align(val, LV_ALIGN_BOTTOM_LEFT, 0, -6);
+              }
+              id(home_t_obj).push_back(o);
+              id(home_t_icon).push_back(ic);
+              id(home_t_state).push_back(st);
+              id(home_t_value).push_back(val);
+              id(home_t_slider).push_back(sl);
+              i++;
+            }
+          }
+          // Werte und Farben
+          int i = 0;
+          for (JsonObjectConst t : tiles) {
+            if (i >= (int) id(home_t_obj).size()) break;
+            std::string k = txt(t["k"]), e = txt(t["e"]);
+            bool on = t["on"] | false, na = t["na"] | false;
+            lv_obj_t *o = id(home_t_obj)[i];
+            lv_obj_set_style_border_color(o, lv_color_hex(on ? C_ACCENT : C_BORDER), LV_PART_MAIN);
+            lv_obj_set_style_bg_color(o, lv_color_hex(on ? C_SURF2 : C_SURF), LV_PART_MAIN);
+            lv_obj_set_style_opa(o, na ? LV_OPA_50 : LV_OPA_COVER, LV_PART_MAIN);
+            const char *icon = "\U000F029A";
+            std::string u = txt(t["u"]), s = txt(t["s"]);
+            if (k == "light") icon = on ? "\U000F06E8" : "\U000F0335";
+            else if (k == "switch") icon = e.rfind("fan.", 0) == 0 ? "\U000F0210" : "\U000F07E7";
+            else if (k == "cover") icon = on ? "\U000F111E" : "\U000F111C";
+            else if (k == "climate") icon = "\U000F0393";
+            else if (k == "scene") icon = "\U000F03D8";
+            else if (k == "script") icon = "\U000F1727";
+            else if (k == "button") icon = "\U000F12A8";
+            else if (k == "number") icon = "\U000F066A";
+            else if (k == "lock") icon = on ? "\U000F0FC6" : "\U000F033E";
+            else if (k == "sensor") {
+              if (s.find("°C") != std::string::npos) icon = "\U000F050F";
+              else if (s.size() > 2 && s.compare(s.size() - 2, 2, " %") == 0) icon = "\U000F058E";
+              else if (s.find("W") != std::string::npos) icon = "\U000F0241";
+              else if (s == "An" || s == "Aus") icon = "\U000F0208";
+            }
+            lv_label_set_text(id(home_t_icon)[i], icon);
+            lv_obj_set_style_text_color(id(home_t_icon)[i], lv_color_hex(on ? C_ACCENT : C_MUTED), LV_PART_MAIN);
+            // Zustand oben rechts; Thermostat: Ist-Temperatur und was es tut
+            std::string top = s;
+            if (k == "climate") top = txt(t["c"]).empty() ? s : txt(t["c"]);
+            if (k == "sensor") top = "";
+            lv_label_set_text(id(home_t_state)[i], top.c_str());
+            if (lv_obj_t *val = id(home_t_value)[i]) {
+              if (k == "sensor") lv_label_set_text(val, s.c_str());
+              else if (id(home_edit_idx) != i) lv_label_set_text(val, txt(t["vs"]).empty() ? "–" : txt(t["vs"]).c_str());
+            }
+            if (lv_obj_t *sl = id(home_t_slider)[i]) {
+              if (!lv_obj_has_state(sl, LV_STATE_PRESSED)) lv_slider_set_value(sl, on ? (int) (t["b"] | 0) : 1, LV_ANIM_OFF);
+            }
+            i++;
+          }
+          (void) C_BG;
+      - script.execute: home_render_status
+
+  # Kopfzeile: Energie jetzt und Außentemperatur aus der EMS-Antwort
+  - id: home_render_ems
+    then:
+      - lambda: |-
+          if (id(ems_body).empty()) return;
+          JsonDocument doc = json::parse_json(id(ems_body));
+          if (!doc["v"].is<int>()) return;
+          auto de = [](double v, int dec) -> std::string {
+            char b[24];
+            snprintf(b, sizeof(b), "%.*f", dec, v);
+            std::string s = b;
+            for (auto &c : s) if (c == '.') c = ',';
+            return s;
+          };
+          auto watt = [&](JsonVariantConst v) -> std::string {
+            if (v.isNull()) return "–";
+            double w = v.as<double>(), a = fabs(w);
+            if (a < 1000) return de(round(a), 0) + " W";
+            return de(a / 1000.0, a < 10000 ? 2 : 1) + " kW";
+          };
+          JsonObjectConst f = doc["flow"];
+          lv_label_set_text(id(home_pv), watt(f["pv_w"]).c_str());
+          lv_label_set_text(id(home_house), watt(f["house_w"]).c_str());
+          bool bat = !f["soc"].isNull();
+          lv_obj_set_hidden(id(home_bat_icon), !bat);
+          lv_obj_set_hidden(id(home_bat), !bat);
+          if (bat) lv_label_set_text(id(home_bat), (de(f["soc"].as<double>(), 0) + " %").c_str());
+          double g = f["grid_w"] | 0.0;
+          // negativ = Einspeisung
+          lv_label_set_text(id(home_grid), (f["grid_w"].isNull() ? std::string("–") : (g < -0.5 ? "−" : "") + watt(f["grid_w"])).c_str());
+          lv_obj_set_style_text_color(id(home_grid), lv_color_hex(g < -0.5 ? 0xc2911a : 0xeef0e8), LV_PART_MAIN);
+          std::string out = doc["outdoor_c"].isNull() ? "" : de(doc["outdoor_c"].as<double>(), 1) + " °C";
+          lv_label_set_text(id(home_outdoor), out.c_str());
+
+  - id: home_clock
+    then:
+      - lambda: |-
+          auto t = id(ems_time).now();
+          if (!t.is_valid()) return;
+          static const char *days[] = {"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"};
+          static const char *months[] = {"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
+                                         "September", "Oktober", "November", "Dezember"};
+          char b[48];
+          snprintf(b, sizeof(b), "%02d:%02d", t.hour, t.minute);
+          lv_label_set_text(id(home_clock_label), b);
+          snprintf(b, sizeof(b), "%s\n%d. %s", days[(t.day_of_week + 6) % 7], t.day_of_month, months[(t.month + 11) % 12]);
+          lv_label_set_text(id(home_date_label), b);

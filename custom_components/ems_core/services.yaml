@@ -34,3 +34,30 @@ display_login:
       selector:
         config_entry:
           integration: ems_core
+
+panel_state:
+  fields:
+    room:
+      example: "wohnzimmer"
+      selector:
+        area:
+
+panel_action:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+    op:
+      required: true
+      example: "toggle"
+      selector:
+        select:
+          options: [toggle, "on", "off", brightness, up, down, stop, position, temp, set, press]
+    value:
+      example: 50
+      selector:
+        number:
+          min: -1000
+          max: 100000
+          step: any

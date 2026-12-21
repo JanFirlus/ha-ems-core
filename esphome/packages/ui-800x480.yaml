@@ -16,6 +16,13 @@ substitutions:
   # Uhrzeit: homeassistant (mit HA) oder sntp (ohne HA, aus dem Internet)
   ems_time_source: homeassistant
   ems_timezone: Europe/Berlin
+  # Bildschirmgröße: 800x480 (5"), 1024x600 (10"-Home-Panel). Die Seiten mit
+  # fester Anordnung (Start, Verlauf, Preis) stehen auf größeren Displays
+  # mittig, die Listen (Laden, Heizung, Geräte) nutzen die ganze Breite.
+  ems_ui_width: 800
+  ems_ui_height: 480
+  ems_ui_pad_x: ${(ems_ui_width - 800) // 2 + 10}
+  ems_ui_pad_y: ${(ems_ui_height - 480) // 2 + 10}
 
 color:
   - { id: ems_c_bg, hex: "0a1819" }
@@ -115,6 +122,9 @@ font:
     glyphs: " 0123456789–"
 
 globals:
+  # Home-Panel: öffnet die Home-Seite (setzt home-1024x600.yaml, sonst leer)
+  - id: ems_home_open
+    type: std::function<void()>
   # zuletzt gesetzte Helligkeit in Prozent (-1 = noch nichts gesetzt)
   - id: ems_bl_applied
     type: int
@@ -287,7 +297,7 @@ lvgl:
         id: ems_header
         x: 0
         y: 0
-        width: 800
+        width: ${ems_ui_width}
         height: 44
         radius: 0
         bg_color: ems_c_surface
@@ -297,10 +307,32 @@ lvgl:
         scrollbar_mode: "OFF"
         widgets:
           - label:
+              id: ems_title
               text: "EMS"
               text_font: ems_font_title
               text_color: ems_c_accent
               align: LEFT_MID
+          # Zurück zur Home-Seite (nur Home-Panel, dort eingeblendet)
+          - button:
+              id: ems_home_btn
+              hidden: true
+              width: 52
+              height: 40
+              align: LEFT_MID
+              x: -6
+              bg_color: ems_c_surface2
+              shadow_opa: TRANSP
+              border_width: 0
+              radius: 8
+              pad_all: 0
+              widgets:
+                - label:
+                    text: "\U000F02DC"
+                    text_font: ems_icons
+                    text_color: ems_c_accent
+                    align: CENTER
+              on_click:
+                - lambda: if (id(ems_home_open)) id(ems_home_open)();
           - obj:
               id: ems_status_dot
               width: 12
@@ -365,8 +397,8 @@ lvgl:
         id: ems_tabs
         x: 0
         y: 44
-        width: 800
-        height: 436
+        width: ${ems_ui_width}
+        height: ${ems_ui_height - 44}
         position: BOTTOM
         size: 56
         bg_color: ems_c_bg
@@ -395,6 +427,9 @@ lvgl:
           - name: "\U000F056E Start"
             id: ems_tab_overview
             pad_all: 10
+            pad_left: ${ems_ui_pad_x}
+            pad_right: ${ems_ui_pad_x}
+            pad_top: ${ems_ui_pad_y}
             scrollable: false
             widgets:
               - obj:
@@ -534,6 +569,9 @@ lvgl:
           - name: "\U000F0128 Verlauf"
             id: ems_tab_history
             pad_all: 10
+            pad_left: ${ems_ui_pad_x}
+            pad_right: ${ems_ui_pad_x}
+            pad_top: ${ems_ui_pad_y}
             scrollable: false
             widgets:
               - button:
@@ -632,6 +670,9 @@ lvgl:
           - name: "\U000F01AD Preis"
             id: ems_tab_price
             pad_all: 10
+            pad_left: ${ems_ui_pad_x}
+            pad_right: ${ems_ui_pad_x}
+            pad_top: ${ems_ui_pad_y}
             widgets:
               - label:
                   id: ems_price_title
@@ -669,8 +710,8 @@ lvgl:
         hidden: true
         x: 0
         y: 0
-        width: 800
-        height: 480
+        width: ${ems_ui_width}
+        height: ${ems_ui_height}
         radius: 0
         border_width: 0
         bg_color: 0x000000
@@ -894,8 +935,8 @@ lvgl:
         hidden: true
         x: 0
         y: 44
-        width: 800
-        height: 436
+        width: ${ems_ui_width}
+        height: ${ems_ui_height - 44}
         radius: 0
         border_width: 0
         bg_color: ems_c_bg
@@ -937,8 +978,8 @@ lvgl:
         hidden: true
         x: 0
         y: 0
-        width: 800
-        height: 480
+        width: ${ems_ui_width}
+        height: ${ems_ui_height}
         radius: 0
         border_width: 0
         bg_color: 0x000000
