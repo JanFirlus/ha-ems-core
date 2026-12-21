@@ -74,7 +74,7 @@ eigene Hardware-Datei ersetzt. Die EMS-Teile brauchen nur ein `display` mit der
 ID `main_display`, ein `touchscreen` mit der ID `touch` und ein Licht
 `display_backlight`.
 
-## Home-Panel (10 Zoll, über Home Assistant)
+## Home-Panel (über Home Assistant, 10 oder 5 Zoll)
 
 Ein zentrales Wanddisplay fürs ganze Haus: **Räume und Geräte aus Home
 Assistant** bedienen und dazu alle EMS-Seiten. Vorlage
@@ -82,6 +82,14 @@ Assistant** bedienen und dazu alle EMS-Seiten. Vorlage
 10.1" ESP32-P4** (1024×600 IPS, Touch, WLAN über den ESP32-C6 auf der
 Platine, Strom über USB-C; mit Bildschirm 8–10 W, also ein kräftiges
 Netzteil nehmen).
+
+Dasselbe gibt es für die **5"-Displays** (800×480): Vorlage
+[`home-panel-5.yaml`](home-panel-5.yaml) für das CrowPanel 5.0", fürs
+CrowPanel Advance 5.0" darin `crowpanel-5.yaml` durch
+`crowpanel-advance-5.yaml` ersetzen (Sprache: zusätzlich
+`voice-crowpanel-advance-5.yaml`, wie in `ems-display-advance.yaml`). Auf 5"
+stehen drei Kacheln je Reihe, die Raumleiste ist schmaler und das Datum neben
+der Uhr fällt weg; sonst ist alles gleich.
 
 Startseite:
 
@@ -136,7 +144,7 @@ beim ESPHome-Gerät **„Aktionen ausführen“** erlaubt (sonst zeigt das Panel
 „Keine Antwort von Home Assistant“). Das erste Flashen geht über USB-C am
 Anschluss **UART0** (Treiber CH341, siehe Elecrow-Wiki).
 
-Platinen-Version (Rückseite): V1.1 bis V2.0 laufen mit der Vorlage, bei
+Platinen-Version des 10"-Panels (Rückseite): V1.1 bis V2.0 laufen mit der Vorlage, bei
 **V1.0** die WLAN-Pins in `home-panel.yaml` umstellen (`p4_c6_d0`…`d3` auf
 GPIO14…17). Platinen **V2.0** haben einen ESP32-P4 der Revision 3: dort
 `p4_engineering_sample: "false"` setzen (startet das Panel nicht und steht
@@ -346,6 +354,7 @@ schickt die Antwort als Sprache zurück.
 | `ems_night_start` / `ems_night_end` | `22:00:00` / `06:30:00` | Startwerte Nachtmodus |
 | `ems_ui_width` / `ems_ui_height` | `800` / `480` | Bildschirmgröße; Home-Panel `1024` / `600` |
 | `home_poll_interval` | `3` | Home-Panel: Abfrage der Räume in Sekunden (gedimmt 15 s) |
+| `home_top`, `home_rail`, `home_tile_w`, `home_tile_h`, `home_chips_x`, `home_chips_w`, `home_date_x`, `home_hide_date` | Werte für 10" | Home-Panel: Maße der Kopfzeile, Raumleiste und Kacheln; `home-panel-5.yaml` setzt sie für 800×480 |
 | `home_return_after_s` | `300` | Home-Panel: von den EMS-Seiten zurück zur Startseite nach so vielen Sekunden ohne Berührung (0 = nie) |
 
 ## Fehlersuche

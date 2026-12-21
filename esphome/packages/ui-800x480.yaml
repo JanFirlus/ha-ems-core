@@ -122,7 +122,7 @@ font:
     glyphs: " 0123456789–"
 
 globals:
-  # Home-Panel: öffnet die Home-Seite (setzt home-1024x600.yaml, sonst leer)
+  # Home-Panel: öffnet die Home-Seite (setzt home.yaml, sonst leer)
   - id: ems_home_open
     type: std::function<void()>
   # zuletzt gesetzte Helligkeit in Prozent (-1 = noch nichts gesetzt)

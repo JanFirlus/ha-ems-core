@@ -4,7 +4,7 @@
 # Steckdosen, Rollläden, Thermostate, Szenen …) und die EMS-Seiten (Energie,
 # Laden, Verlauf, Heizung, Geräte, Preis). Welche Räume und Geräte erscheinen,
 # legst du in Home Assistant fest: Bereiche, optional Label „Panel“.
-# Anleitung: esphome/README.md, Abschnitt „Home-Panel (10 Zoll)“.
+# Anleitung: esphome/README.md, Abschnitt „Home-Panel“.
 #
 # Voraussetzung: Home Assistant mit EMS Core ab 0.13, drei Einträge in der
 # secrets.yaml des ESPHome-Dashboards (oben rechts „Secrets“):
@@ -41,7 +41,7 @@ packages:
       - esphome/packages/crowpanel-advanced-10-p4.yaml
       - esphome/packages/ems-core.yaml
       - esphome/packages/ui-800x480.yaml
-      - esphome/packages/home-1024x600.yaml
+      - esphome/packages/home.yaml
 
 wifi:
   ssid: !secret wifi_ssid
