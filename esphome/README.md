@@ -66,6 +66,12 @@ Touch-Reset; die Datei übernimmt das. Die Version steht auf der Platinen-
 Rückseite. V1.0/V1.1 regeln die Helligkeit anders und werden nicht
 unterstützt. Mikrofon und Lautsprecher nutzt die Vorlage `ems-display-advance.yaml` für die Sprachsteuerung (siehe unten).
 
+Für die verbreiteten **ESP32-8048S0xx**-Displays (Sunton/Guition 4,3"/5"/7",
+800×480, Hintergrundbeleuchtung GPIO2, Touch an GPIO19/20) gibt es
+`esphome/packages/esp32-8048s0xx.yaml`: in einer Vorlage statt
+`crowpanel-5.yaml` eintragen. Bei Problemen `display_pclk` (8MHz) bzw.
+`psram_mode` (quad) anpassen.
+
 Für das 10"-Home-Panel (1024×600) gibt es
 `esphome/packages/crowpanel-advanced-10-p4.yaml`, siehe „Home-Panel“ unten.
 
