@@ -11,7 +11,10 @@ Tagesprognose als Linie, die aktuelle Prognose gestrichelt; oben gemessen,
 Hochrechnung, Prognose und Abweichung in kWh und %; ein vergangener Tag mit
 Messlücken zeigt "Teilsumme" und "Lücke 93/96" statt einer Abweichung, wie
 in der Weboberfläche; 7 Tage zurück und so
-weit voraus, wie die Prognose reicht), **Heizung**, **Geräte**
+weit voraus, wie die Prognose reicht), **Heizung** (Raum Ist/Soll und
+Heizkurve; mit Admin-Zugang Raum-Soll, Neigung und Niveau per Plus/Minus
+einstellen, z. B. bei Viessmann statt in der ViCare-App; braucht ein EMS mit
+`/integration/display/heating`), **Geräte**
 (Waschmaschine & Co. starten, anhalten, mit Sonne oder günstig starten
 lassen, Steckdose schalten) und **Preis** (Stundenbalken der nächsten 24 h).
 
