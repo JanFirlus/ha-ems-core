@@ -8,7 +8,9 @@ Lademodus, Pausieren/Fortsetzen; je Fahrzeug die nächste Abfahrt, mit Tag,
 Uhrzeit und Ladeziel per Plus/Minus einstellbar), **Verlauf** (PV und
 Hausverbrauch je Stunde: gemessen als Balken, die um 0 Uhr eingefrorene
 Tagesprognose als Linie, die aktuelle Prognose gestrichelt; oben gemessen,
-Hochrechnung, Prognose und Abweichung in kWh und %; 7 Tage zurück und so
+Hochrechnung, Prognose und Abweichung in kWh und %; ein vergangener Tag mit
+Messlücken zeigt "Teilsumme" und "Lücke 93/96" statt einer Abweichung, wie
+in der Weboberfläche; 7 Tage zurück und so
 weit voraus, wie die Prognose reicht), **Heizung**, **Geräte**
 (Waschmaschine & Co. starten, anhalten, mit Sonne oder günstig starten
 lassen, Steckdose schalten) und **Preis** (Stundenbalken der nächsten 24 h).
