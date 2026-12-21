@@ -1919,24 +1919,47 @@ script:
           auto prog = [&](const char *fix, const char *fc) -> std::string {
             return doc[fix].isNull() ? num(doc[fc]) : num(doc[fix]);
           };
+          // Abdeckung (gleiche Rechnung wie Web, day_outlook im EMS): Ein
+          // vergangener Tag mit Messlücken zeigt nur die gemessene Teilsumme
+          // und "Lücke x/y" statt einer Endabweichung; ganz ohne Messwerte "–"
+          // (nie 0). Ältere EMS ohne _cov: wie bisher.
+          auto gap = [&](const char *n) -> bool {
+            JsonArrayConst c = doc[std::string(n) + "_cov"];
+            return offset < 0 && !c.isNull() && c.size() == 2 && c[0].as<int>() < c[1].as<int>();
+          };
+          auto meas = [&](const char *n) -> std::string {
+            JsonArrayConst c = doc[std::string(n) + "_cov"];
+            if (!c.isNull() && c.size() == 2 && c[0].as<int>() == 0) return "–";
+            JsonVariantConst m = doc[std::string(n) + "_meas_kwh"];
+            if (m.isNull()) m = doc[std::string(n) + "_kwh"];
+            return num(m);
+          };
+          auto cov = [&](const char *n) -> std::string {
+            JsonArrayConst c = doc[std::string(n) + "_cov"];
+            return "Lücke " + std::to_string(c[0].as<int>()) + "/" + std::to_string(c[1].as<int>());
+          };
+          bool gap_pv = gap("pv"), gap_use = gap("use");
           std::string c1, c2, c4;
-          if (offset <= 0) c1 = num(doc["pv_kwh"]) + "\n" + num(doc["use_kwh"]);
+          if (offset <= 0) c1 = meas("pv") + "\n" + meas("use");
           if (offset == 0) c2 = num(doc["pv_proj_kwh"]) + "\n" + num(doc["use_proj_kwh"]);
-          if (offset <= 0 && (fix_pv || fix_use))
-            c4 = dev(doc["pv_dev_kwh"], doc["pv_dev_pct"]) + "\n" + dev(doc["use_dev_kwh"], doc["use_dev_pct"]);
+          if (offset <= 0 && (fix_pv || fix_use || gap_pv || gap_use))
+            c4 = (gap_pv ? cov("pv") : dev(doc["pv_dev_kwh"], doc["pv_dev_pct"])) + "\n" +
+                 (gap_use ? cov("use") : dev(doc["use_dev_kwh"], doc["use_dev_pct"]));
           std::string c3 = prog("pv_fix_kwh", "pv_fc_kwh") + "\n" + prog("use_fix_kwh", "use_fc_kwh");
           lv_label_set_text(id(ems_hist_h0), "kWh");
           lv_label_set_text(id(ems_hist_c0), "PV\nHaus");
-          lv_label_set_text(id(ems_hist_h1), offset <= 0 ? "gemessen" : "");
+          lv_label_set_text(id(ems_hist_h1), offset > 0 ? "" : ((gap_pv || gap_use) ? "Teilsumme" : "gemessen"));
           lv_label_set_text(id(ems_hist_c1), c1.c_str());
           lv_label_set_text(id(ems_hist_h2), offset == 0 ? "Hochrechnung" : "");
           lv_label_set_text(id(ems_hist_c2), c2.c_str());
           lv_label_set_text(id(ems_hist_h3), "Prognose");
           lv_label_set_text(id(ems_hist_c3), c3.c_str());
-          lv_label_set_text(id(ems_hist_h4), c4.empty() ? "" : "Abweichung");
+          lv_label_set_text(id(ems_hist_h4), c4.empty() ? "" : ((gap_pv && gap_use) ? "Messdaten" : "Abweichung"));
           lv_label_set_text(id(ems_hist_c4), c4.c_str());
           bool has_fix = fix_pv || fix_use;
-          lv_label_set_text(id(ems_hist_legend), has_fix
+          if (gap_pv || gap_use)
+            lv_label_set_text(id(ems_hist_legend), "Lücke = Viertelstunden gemessen/erwartet · Teilsumme, keine Endabweichung");
+          else lv_label_set_text(id(ems_hist_legend), has_fix
               ? (offset == 0 ? "Balken gemessen · Linie Prognose 0 Uhr · gestrichelt aktuell · grün PV · hell Haus ohne Laden"
                              : "Balken gemessen · Linie Prognose von 0 Uhr · grün PV · hell Hausverbrauch (ohne Laden)")
               : "Balken: gemessen · Linie: Prognose · grün PV · hell Hausverbrauch (ohne Laden)");
