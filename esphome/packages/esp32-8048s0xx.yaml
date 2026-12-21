@@ -1,0 +1,77 @@
+# Hardware: ESP32-S3-Display 800x480 mit RGB-Panel und Touch GT911 der Bauart
+# „ESP32-8048S0xx“ (Sunton/Guition, 4,3"/5"/7", Hintergrundbeleuchtung an
+# GPIO2, Touch an I2C GPIO19/20). Pins und Timing stammen aus einer bei Jan
+# laufenden Konfiguration („Wallbox“-Display, Board esp32-s3-devkitc1-n8r2).
+#
+# Flackert das Bild oder wandert es, display_pclk kleiner wählen (8MHz).
+# Startet das Board nicht (PSRAM-Fehler im Log), psram_mode auf quad stellen.
+
+substitutions:
+  display_pclk: 10MHz
+  psram_mode: octal
+
+wifi:
+  power_save_mode: none
+
+esp32:
+  board: esp32-s3-devkitc1-n8r2
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DATA_CACHE_64KB: y
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: y
+      CONFIG_SPIRAM_RODATA: y
+      # Bild bei jedem Anfang neu synchronisieren (sonst wandert es bei WLAN-Last)
+      CONFIG_LCD_RGB_RESTART_IN_VSYNC: y
+
+psram:
+  mode: ${psram_mode}
+
+i2c:
+  id: bus_a
+  sda: GPIO19
+  scl: GPIO20
+
+output:
+  - platform: ledc
+    pin: GPIO2
+    id: backlight_pwm
+
+light:
+  - platform: monochromatic
+    output: backlight_pwm
+    name: Hintergrundbeleuchtung
+    id: display_backlight
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+
+touchscreen:
+  - platform: gt911
+    id: touch
+    i2c_id: bus_a
+
+display:
+  - platform: rpi_dpi_rgb
+    id: main_display
+    update_interval: never
+    auto_clear_enabled: false
+    dimensions:
+      width: 800
+      height: 480
+    color_order: RGB
+    de_pin: GPIO40
+    hsync_pin: GPIO39
+    vsync_pin: GPIO41
+    pclk_pin: GPIO0
+    pclk_frequency: ${display_pclk}
+    pclk_inverted: true
+    data_pins:
+      red: [GPIO45, GPIO48, GPIO47, GPIO21, GPIO14]
+      green: [GPIO5, GPIO6, GPIO7, GPIO15, GPIO16, GPIO4]
+      blue: [GPIO8, GPIO3, GPIO46, GPIO9, GPIO1]
+    hsync_front_porch: 8
+    hsync_pulse_width: 4
+    hsync_back_porch: 43
+    vsync_front_porch: 8
+    vsync_pulse_width: 4
+    vsync_back_porch: 12
