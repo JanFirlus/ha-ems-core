@@ -1,0 +1,110 @@
+# Hardware: Elecrow CrowPanel Advanced 10.1" ESP32-P4 HMI AI Display
+# (ESP32-P4, 32 MB PSRAM, 16 MB Flash, 1024x600 IPS über MIPI-DSI, Touch GT911,
+# WLAN über einen ESP32-C6 auf der Platine).
+# Werte aus Elecrows ESPHome-Beispiel (Repo
+# Elecrow-RD/CrowPanel-Advanced-10.1inch-ESP32-P4-HMI-AI-Display-1024x600-IPS-Touch-Screen,
+# example/V1.x/ESPHome).
+#
+# Hardware-Version steht auf der Platinen-Rückseite:
+#  - V1.0: p4_c6_d0..d3 = GPIO14..17 (siehe unten umstellen)
+#  - V1.1, V1.2, V1.3, V2.0: Standardwerte unten
+# ESP32-P4 bis Revision 1.x („Engineering Sample“, bei V1.x verbaut):
+# p4_engineering_sample true. Steht im Boot-Log eine Chip-Revision v3.x
+# (Platinen V2.0), auf false stellen.
+
+substitutions:
+  p4_engineering_sample: "true"
+  p4_c6_d0: GPIO17
+  p4_c6_d1: GPIO16
+  p4_c6_d2: GPIO15
+  p4_c6_d3: GPIO14
+
+esphome:
+  on_boot:
+    priority: 800
+    then:
+      # Versorgung der Hintergrundbeleuchtung einschalten (GPIO29, invertiert)
+      - output.turn_on: display_bl_power
+
+esp32:
+  variant: esp32p4
+  engineering_sample: ${p4_engineering_sample}
+  cpu_frequency: 360MHZ
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    advanced:
+      execute_from_psram: true
+      enable_idf_experimental_features: true
+
+psram:
+  speed: 200MHz
+
+# Spannung für das DSI-Interface des Displays
+esp_ldo:
+  - channel: 3
+    voltage: 2.5V
+  - channel: 4
+    voltage: 2.5V
+
+# WLAN kommt vom ESP32-C6 auf der Platine (SDIO). Seine Firmware ist ab Werk
+# drauf und wird nicht mitgeflasht.
+esp32_hosted:
+  variant: esp32c6
+  reset_pin: GPIO32
+  cmd_pin: GPIO19
+  clk_pin: GPIO18
+  d0_pin: ${p4_c6_d0}
+  d1_pin: ${p4_c6_d1}
+  d2_pin: ${p4_c6_d2}
+  d3_pin: ${p4_c6_d3}
+
+logger:
+  hardware_uart: UART0
+
+i2c:
+  id: bus_a
+  sda: GPIO45
+  scl: GPIO46
+  frequency: 400kHz
+
+output:
+  - platform: ledc
+    pin: GPIO31
+    id: display_bl_pwm
+  - platform: gpio
+    id: display_bl_power
+    pin:
+      number: GPIO29
+      inverted: true
+
+light:
+  - platform: monochromatic
+    output: display_bl_pwm
+    name: Hintergrundbeleuchtung
+    id: display_backlight
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+
+touchscreen:
+  - platform: gt911
+    id: touch
+    i2c_id: bus_a
+    reset_pin: GPIO40
+    interrupt_pin: GPIO42
+    update_interval: 50ms
+
+display:
+  - platform: mipi_dsi
+    id: main_display
+    # Panel 1024x600 mit derselben Ansteuerung wie Waveshares 7B
+    model: WAVESHARE-ESP32-P4-WIFI6-TOUCH-LCD-7B
+    reset_pin: GPIO41
+    update_interval: never
+    auto_clear_enabled: false
+    dimensions:
+      width: 1024
+      height: 600
+    color_order: RGB
+    color_depth: 16
+

@@ -327,6 +327,34 @@
           "description": "Nur bei mehr als einem EMS nötig"
         }
       }
+    },
+    "panel_state": {
+      "name": "Home-Panel Zustand",
+      "description": "Für das ESPHome-Home-Panel: Räume (Bereiche aus Home Assistant) und die Kacheln eines Raums, kompakt und fertig formatiert. Trägt eine Entität das Label „Panel“, zeigt es nur Entitäten mit diesem Label, sonst je Bereich Lichter, Schalter, Rollläden, Thermostate, Szenen und Skripte.",
+      "fields": {
+        "room": {
+          "name": "Raum",
+          "description": "Bereichs-ID; leer = erster Raum"
+        }
+      }
+    },
+    "panel_action": {
+      "name": "Home-Panel Aktion",
+      "description": "Für das ESPHome-Home-Panel: eine Entität des Panels schalten und den neuen Zustand ihres Raums zurückgeben.",
+      "fields": {
+        "entity_id": {
+          "name": "Entität",
+          "description": "Muss auf dem Panel zu sehen sein"
+        },
+        "op": {
+          "name": "Aktion",
+          "description": "toggle, on, off, brightness, up, down, stop, position, temp, set, press"
+        },
+        "value": {
+          "name": "Wert",
+          "description": "Helligkeit/Position in %, Temperatur in °C oder Zahlenwert"
+        }
+      }
     }
   }
 }

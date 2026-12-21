@@ -171,6 +171,13 @@ Ohne Home Assistant geht es auch: Vorlage `ems-display-standalone.yaml`, das
 Display zeigt einen Code, den man im EMS unter „Mein Konto → Gerät koppeln“
 bestätigt.
 
+**Home-Panel (10"):** Vorlage `home-panel.yaml` für das CrowPanel Advanced
+10.1" ESP32-P4 (1024×600). Startseite mit den Räumen aus Home Assistant
+(Bereiche) und ihren Geräten zum Bedienen (Licht, Steckdosen, Rollläden,
+Thermostate, Szenen …), dazu alle EMS-Seiten. Die Räume liefert die Aktion
+`ems_core.panel_state` (ab 0.13), geschaltet wird über `ems_core.panel_action`;
+welche Entitäten erscheinen, steuern Bereiche und das Label „Panel“.
+
 ### Sprachbefehle (Assist)
 
 Ab 0.10 versteht Home Assistant Assist deutsche EMS-Befehle, im Chat der App

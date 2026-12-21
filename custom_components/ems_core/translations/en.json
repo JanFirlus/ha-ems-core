@@ -327,6 +327,34 @@
           "description": "Only needed with more than one EMS"
         }
       }
+    },
+    "panel_state": {
+      "name": "Home panel state",
+      "description": "For the ESPHome home panel: rooms (Home Assistant areas) and the tiles of one room, compact and pre-formatted. Only entities with the label \"Panel\" are shown once any entity carries it; otherwise lights, switches, covers, thermostats, scenes and scripts of each area.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Area ID; empty = first room"
+        }
+      }
+    },
+    "panel_action": {
+      "name": "Home panel action",
+      "description": "For the ESPHome home panel: switch an entity shown on the panel and return the new state of its room.",
+      "fields": {
+        "entity_id": {
+          "name": "Entity",
+          "description": "Must be shown on the panel"
+        },
+        "op": {
+          "name": "Action",
+          "description": "toggle, on, off, brightness, up, down, stop, position, temp, set, press"
+        },
+        "value": {
+          "name": "Value",
+          "description": "Brightness/position in %, temperature in °C or number value"
+        }
+      }
     }
   }
 }

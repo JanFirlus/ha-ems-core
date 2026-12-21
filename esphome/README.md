@@ -66,10 +66,82 @@ Touch-Reset; die Datei übernimmt das. Die Version steht auf der Platinen-
 Rückseite. V1.0/V1.1 regeln die Helligkeit anders und werden nicht
 unterstützt. Mikrofon und Lautsprecher nutzt die Vorlage `ems-display-advance.yaml` für die Sprachsteuerung (siehe unten).
 
+Für das 10"-Home-Panel (1024×600) gibt es
+`esphome/packages/crowpanel-advanced-10-p4.yaml`, siehe „Home-Panel“ unten.
+
 Andere 800×480-Displays gehen, wenn man `packages/crowpanel-5.yaml` durch eine
 eigene Hardware-Datei ersetzt. Die EMS-Teile brauchen nur ein `display` mit der
 ID `main_display`, ein `touchscreen` mit der ID `touch` und ein Licht
 `display_backlight`.
+
+## Home-Panel (10 Zoll, über Home Assistant)
+
+Ein zentrales Wanddisplay fürs ganze Haus: **Räume und Geräte aus Home
+Assistant** bedienen und dazu alle EMS-Seiten. Vorlage
+[`home-panel.yaml`](home-panel.yaml), Hardware **Elecrow CrowPanel Advanced
+10.1" ESP32-P4** (1024×600 IPS, Touch, WLAN über den ESP32-C6 auf der
+Platine, Strom über USB-C; mit Bildschirm 8–10 W, also ein kräftiges
+Netzteil nehmen).
+
+Startseite:
+
+- **Oben**: Uhrzeit, Datum, Energie jetzt (PV, Haus, Speicher-Ladestand, Netz;
+  Einspeisung mit Minus in Gelb), Außentemperatur, Zahnrad für die
+  Display-Einstellungen. Antippen der Energiewerte öffnet die EMS-Seiten.
+- **Links** die Räume = Bereiche aus Home Assistant (nach Etage, dann Name)
+  mit Raumtemperatur und „2 an“ (eingeschaltete Lichter/Schalter), unten
+  **Energie** für die EMS-Seiten.
+- **Rechts** die Kacheln des Raums:
+
+| Kachel | Bedienung |
+|---|---|
+| Licht | antippen = an/aus; dimmbares Licht mit Regler unten |
+| Schalter, Steckdose, Ventilator, input_boolean | antippen = an/aus |
+| Rollladen/Markise | ▲ ■ ▼, oben rechts die Position |
+| Thermostat (z. B. Viessmann-Heizkreis) | − / + ändert die Solltemperatur, oben rechts die Ist-Temperatur |
+| Zahl (number/input_number, z. B. Heizkurve) | − / + im Schritt der Entität |
+| Szene, Skript, Taste | antippen = ausführen |
+| Sensor | zeigt den Wert |
+
+−/+ sendet erst nach gut einer Sekunde ohne weiteren Druck, mehrere
+Schritte gehen also als ein Befehl raus. In den EMS-Seiten führt das
+**Haus-Symbol** oben links zurück; nach 5 Minuten ohne Berührung kehrt das
+Panel von selbst zur Startseite zurück (`home_return_after_s`, 0 = nie).
+
+**Was auf dem Panel erscheint, stellst du in Home Assistant ein**, nicht in
+der Firmware (neue Geräte erscheinen ohne neues Flashen):
+
+- Automatisch: je Bereich alle Lichter, Schalter, Ventilatoren, Rollläden,
+  Thermostate, Szenen, Skripte und input_boolean, die einem Bereich
+  zugeordnet sind (direkt oder über ihr Gerät) und nicht ausgeblendet,
+  deaktiviert oder Konfigurations-/Diagnose-Entitäten sind. Ein Gerät
+  ausblenden: Label **„Panel aus“** an die Entität.
+- Selbst auswählen: sobald eine Entität das Label **„Panel“** trägt, zeigt
+  das Panel nur noch Entitäten mit diesem Label. So kommen auch Sensoren und
+  Zahlenwerte aufs Panel, z. B. „Heizkurve Neigung“ und „Heizkurve Niveau“
+  aus der Viessmann-Integration. Entitäten mit Label, aber ohne Bereich,
+  stehen unter „Sonstiges“.
+- Raumtemperatur: der Temperatursensor, den der Bereich in HA festlegt,
+  sonst der erste Temperatursensor im Bereich.
+- Je Raum höchstens 24 Kacheln, höchstens 24 Räume.
+
+Das Panel holt die Räume über die Aktion `ems_core.panel_state` (alle 3 s,
+solange es bedient wird, gedimmt alle 15 s) und schaltet über
+`ems_core.panel_action`. Geschaltet wird nur, was das Panel auch zeigt.
+Die EMS-Daten holt es wie das 5"-Display direkt beim EMS.
+
+Einrichten wie oben unter „Einrichten (Kurzform)“, nur mit
+`home-panel.yaml`. Voraussetzungen: Home Assistant mit **EMS Core ab 0.13**,
+beim ESPHome-Gerät **„Aktionen ausführen“** erlaubt (sonst zeigt das Panel
+„Keine Antwort von Home Assistant“). Das erste Flashen geht über USB-C am
+Anschluss **UART0** (Treiber CH341, siehe Elecrow-Wiki).
+
+Platinen-Version (Rückseite): V1.1 bis V2.0 laufen mit der Vorlage, bei
+**V1.0** die WLAN-Pins in `home-panel.yaml` umstellen (`p4_c6_d0`…`d3` auf
+GPIO14…17). Platinen **V2.0** haben einen ESP32-P4 der Revision 3: dort
+`p4_engineering_sample: "false"` setzen (startet das Panel nicht und steht
+im Log etwas von „chip revision“, ist es genau diese Einstellung).
+Mikrofon und Lautsprecher des 10"-Panels nutzt die Vorlage noch nicht.
 
 ## Voraussetzungen
 
@@ -272,6 +344,9 @@ schickt die Antwort als Sprache zurück.
 | `ems_dim_after_s` | `120` | Startwert „Dimmen nach“ in Sekunden |
 | `ems_night_brightness_pct` | `3` | Startwert Helligkeit nachts (0 = aus) |
 | `ems_night_start` / `ems_night_end` | `22:00:00` / `06:30:00` | Startwerte Nachtmodus |
+| `ems_ui_width` / `ems_ui_height` | `800` / `480` | Bildschirmgröße; Home-Panel `1024` / `600` |
+| `home_poll_interval` | `3` | Home-Panel: Abfrage der Räume in Sekunden (gedimmt 15 s) |
+| `home_return_after_s` | `300` | Home-Panel: von den EMS-Seiten zurück zur Startseite nach so vielen Sekunden ohne Berührung (0 = nie) |
 
 ## Fehlersuche
 
