@@ -149,6 +149,18 @@ globals:
   - id: ems_dep_target
     type: int
     initial_value: "80"
+  # Heizung einstellen: Gerät, Werte [Raum-Soll, Neigung, Niveau], Stand beim
+  # Öffnen (NAN = Wert unbekannt) und Grenzen je Wert [min, max, Schritt]
+  - id: ems_heat_id
+    type: std::string
+  - id: ems_heat_name
+    type: std::string
+  - id: ems_heat_val
+    type: std::vector<float>
+  - id: ems_heat_orig
+    type: std::vector<float>
+  - id: ems_heat_rng
+    type: std::vector<float>
   # Einstellungen: „Neu anmelden“ erst beim zweiten Tippen (millis bis dahin)
   - id: ems_logout_armed
     type: uint32_t
@@ -612,6 +624,21 @@ lvgl:
               - !include { file: ui/info-row.yaml, vars: { id: ems_hp0, icon: "\U000F1A43", color: ems_c_heatpump } }
               - !include { file: ui/info-row.yaml, vars: { id: ems_hp1, icon: "\U000F1A43", color: ems_c_heatpump } }
               - !include { file: ui/info-row.yaml, vars: { id: ems_hp2, icon: "\U000F1A43", color: ems_c_heatpump } }
+              # Raum-Soll und Heizkurve (nur mit Admin-Zugang und wenn die Anlage es anbietet)
+              - button:
+                  id: ems_heat_edit
+                  hidden: true
+                  height: 52
+                  width: SIZE_CONTENT
+                  pad_left: 18
+                  pad_right: 18
+                  bg_color: ems_c_surface2
+                  border_color: ems_c_accent
+                  border_width: 1
+                  widgets:
+                    - label: { text: "Raum-Soll und Heizkurve einstellen", align: CENTER }
+                  on_click:
+                    - script.execute: ems_heat_open
           - name: "\U000F072A Geräte"
             id: ems_tab_appliances
             pad_all: 10
@@ -887,6 +914,208 @@ lvgl:
                       - label: { text: "\U000F012C Speichern", text_color: ems_c_bg, align: CENTER }
                     on_click:
                       - script.execute: { id: ems_dep_save, remove: false }
+
+    # --- Raum-Soll und Heizkurve einstellen (über allem, ausgeblendet) -------
+    - obj:
+        id: ems_heat_overlay
+        hidden: true
+        x: 0
+        y: 0
+        width: 800
+        height: 480
+        radius: 0
+        border_width: 0
+        bg_color: 0x000000
+        bg_opa: 60%
+        scrollable: false
+        widgets:
+          - obj:
+              styles: ems_card
+              width: 660
+              height: 420
+              align: CENTER
+              bg_color: ems_c_surface
+              border_color: ems_c_accent
+              border_width: 2
+              pad_all: 16
+              scrollable: false
+              widgets:
+                - label:
+                    id: ems_heat_title
+                    text: "Heizung"
+                    text_font: ems_font_title
+                    text_color: ems_c_accent
+                    align: TOP_LEFT
+                    width: 620
+                    long_mode: DOT
+                - obj:
+                    id: ems_heat_row_room
+                    align: TOP_LEFT
+                    y: 48
+                    width: 628
+                    height: 64
+                    bg_opa: TRANSP
+                    border_width: 0
+                    pad_all: 0
+                    scrollable: false
+                    widgets:
+                      - label: { text: "Raum-Soll", text_color: ems_c_muted, align: LEFT_MID }
+                      - button:
+                          width: 72
+                          height: 56
+                          align: LEFT_MID
+                          x: 150
+                          bg_color: ems_c_surface2
+                          widgets:
+                            - label: { text: "\U000F0374", align: CENTER }
+                          on_click:
+                            - script.execute: { id: ems_heat_step, which: 0, dir: -1 }
+                      - label:
+                          id: ems_heat_room_label
+                          text: ""
+                          text_font: ems_font_title
+                          width: 150
+                          text_align: CENTER
+                          align: LEFT_MID
+                          x: 228
+                      - button:
+                          width: 72
+                          height: 56
+                          align: LEFT_MID
+                          x: 384
+                          bg_color: ems_c_surface2
+                          widgets:
+                            - label: { text: "\U000F0415", align: CENTER }
+                          on_click:
+                            - script.execute: { id: ems_heat_step, which: 0, dir: 1 }
+                      - label:
+                          id: ems_heat_room_now
+                          text: ""
+                          text_color: ems_c_muted
+                          width: 160
+                          text_align: RIGHT
+                          align: RIGHT_MID
+                - obj:
+                    id: ems_heat_row_slope
+                    align: TOP_LEFT
+                    y: 126
+                    width: 628
+                    height: 64
+                    bg_opa: TRANSP
+                    border_width: 0
+                    pad_all: 0
+                    scrollable: false
+                    widgets:
+                      - label: { text: "Neigung", text_color: ems_c_muted, align: LEFT_MID }
+                      - button:
+                          width: 72
+                          height: 56
+                          align: LEFT_MID
+                          x: 150
+                          bg_color: ems_c_surface2
+                          widgets:
+                            - label: { text: "\U000F0374", align: CENTER }
+                          on_click:
+                            - script.execute: { id: ems_heat_step, which: 1, dir: -1 }
+                      - label:
+                          id: ems_heat_slope_label
+                          text: ""
+                          text_font: ems_font_title
+                          width: 150
+                          text_align: CENTER
+                          align: LEFT_MID
+                          x: 228
+                      - button:
+                          width: 72
+                          height: 56
+                          align: LEFT_MID
+                          x: 384
+                          bg_color: ems_c_surface2
+                          widgets:
+                            - label: { text: "\U000F0415", align: CENTER }
+                          on_click:
+                            - script.execute: { id: ems_heat_step, which: 1, dir: 1 }
+                      - label:
+                          id: ems_heat_slope_now
+                          text: ""
+                          text_color: ems_c_muted
+                          width: 160
+                          text_align: RIGHT
+                          align: RIGHT_MID
+                - obj:
+                    id: ems_heat_row_shift
+                    align: TOP_LEFT
+                    y: 204
+                    width: 628
+                    height: 64
+                    bg_opa: TRANSP
+                    border_width: 0
+                    pad_all: 0
+                    scrollable: false
+                    widgets:
+                      - label: { text: "Niveau", text_color: ems_c_muted, align: LEFT_MID }
+                      - button:
+                          width: 72
+                          height: 56
+                          align: LEFT_MID
+                          x: 150
+                          bg_color: ems_c_surface2
+                          widgets:
+                            - label: { text: "\U000F0374", align: CENTER }
+                          on_click:
+                            - script.execute: { id: ems_heat_step, which: 2, dir: -1 }
+                      - label:
+                          id: ems_heat_shift_label
+                          text: ""
+                          text_font: ems_font_title
+                          width: 150
+                          text_align: CENTER
+                          align: LEFT_MID
+                          x: 228
+                      - button:
+                          width: 72
+                          height: 56
+                          align: LEFT_MID
+                          x: 384
+                          bg_color: ems_c_surface2
+                          widgets:
+                            - label: { text: "\U000F0415", align: CENTER }
+                          on_click:
+                            - script.execute: { id: ems_heat_step, which: 2, dir: 1 }
+                      - label:
+                          id: ems_heat_shift_now
+                          text: ""
+                          text_color: ems_c_muted
+                          width: 160
+                          text_align: RIGHT
+                          align: RIGHT_MID
+                - label:
+                    id: ems_heat_info
+                    text: ""
+                    text_color: ems_c_muted
+                    width: 620
+                    long_mode: WRAP
+                    align: TOP_LEFT
+                    y: 276
+                - button:
+                    width: 160
+                    height: 52
+                    align: BOTTOM_RIGHT
+                    x: -186
+                    bg_color: ems_c_surface2
+                    widgets:
+                      - label: { text: "Abbrechen", align: CENTER }
+                    on_click:
+                      - lvgl.widget.hide: ems_heat_overlay
+                - button:
+                    width: 170
+                    height: 52
+                    align: BOTTOM_RIGHT
+                    bg_color: ems_c_accent
+                    widgets:
+                      - label: { text: "\U000F012C Senden", text_color: ems_c_bg, align: CENTER }
+                    on_click:
+                      - script.execute: ems_heat_save
 
     # --- Kopplung ohne Home Assistant (nur ems_login: code) ------------------
     - obj:
@@ -1535,6 +1764,7 @@ script:
           lv_obj_t *hp_txt[3] = {id(ems_hp0_text), id(ems_hp1_text), id(ems_hp2_text)};
           lv_obj_t *hp_sub[3] = {id(ems_hp0_sub), id(ems_hp1_sub), id(ems_hp2_sub)};
           n = 0;
+          bool heat_ctl = false;
           for (JsonObjectConst h : doc["heat"].as<JsonArrayConst>()) {
             if (n >= 3) break;
             show(hp[n], true);
@@ -1546,11 +1776,25 @@ script:
             if (!h["today_kwh"].isNull()) sub += (sub.empty() ? "" : " · ") + std::string("heute ") + kwh(h["today_kwh"]);
             std::string price = txt(h["price"]);
             if (!price.empty()) sub += (sub.empty() ? "" : " · ") + std::string("Preissteuerung: ") + price;
+            if (!h["room_c"].isNull() || !h["room_set"].isNull()) {
+              sub += (sub.empty() ? "" : "\n") + std::string("Raum ")
+                  + (h["room_c"].isNull() ? std::string("–") : de(h["room_c"].as<double>(), 1))
+                  + " / Soll " + (h["room_set"].isNull() ? std::string("–") : de(h["room_set"].as<double>(), 1)) + " °C";
+            }
+            if (!h["slope"].isNull() || !h["shift"].isNull()) {
+              std::string curve = "Heizkurve Neigung "
+                  + (h["slope"].isNull() ? std::string("–") : de(h["slope"].as<double>(), 1)) + " · Niveau ";
+              if (h["shift"].isNull()) curve += "–";
+              else curve += (h["shift"].as<double>() > 0 ? "+" : "") + de(h["shift"].as<double>(), 0) + " K";
+              sub += (sub.empty() ? "" : (h["room_c"].isNull() && h["room_set"].isNull() ? "\n" : " · ")) + curve;
+            }
+            if (h["ctl"].is<JsonObjectConst>()) heat_ctl = true;
             set(hp_sub[n], sub);
             n++;
           }
           for (size_t k = n; k < 3; k++) show(hp[k], false);
           show(id(ems_heat_hint), n == 0);
+          show(id(ems_heat_edit), heat_ctl);
 
           // --- Hausgeräte: Status und passende Knöpfe ------------------------------
           lv_obj_t *ap[4] = {id(ems_ap0), id(ems_ap1), id(ems_ap2), id(ems_ap3)};
@@ -2184,6 +2428,109 @@ script:
           id(ems_set_status).execute("Sende an EMS …", true);
           id(ems_post).execute("/api/v1/integration/display/departure", s);
       - lvgl.widget.hide: ems_dep_overlay
+
+  # --- Raum-Soll und Heizkurve einstellen ---------------------------------------
+  # Öffnet für die erste Wärmepumpe, deren Werte sich einstellen lassen
+  # ("ctl" = [min, max, Schritt] je Wert, nur mit Admin-Zugang).
+  - id: ems_heat_open
+    then:
+      - lambda: |-
+          JsonDocument doc = json::parse_json(id(ems_body));
+          for (JsonObjectConst h : doc["heat"].as<JsonArrayConst>()) {
+            JsonObjectConst ctl = h["ctl"];
+            if (ctl.isNull()) continue;
+            id(ems_heat_id) = h["id"] | "";
+            id(ems_heat_name) = h["name"] | "";
+            const char *keys[3] = {"room", "slope", "shift"};
+            const char *cur[3] = {"room_set", "slope", "shift"};
+            id(ems_heat_val).assign(3, NAN);
+            id(ems_heat_orig).assign(3, NAN);
+            id(ems_heat_rng).assign(9, NAN);
+            for (int k = 0; k < 3; k++) {
+              JsonArrayConst r = ctl[keys[k]];
+              // ohne aktuellen Wert nichts anbieten: nie von einem geratenen Wert aus verstellen
+              if (r.isNull() || r.size() < 3 || h[cur[k]].isNull()) continue;
+              for (int j = 0; j < 3; j++) id(ems_heat_rng)[k * 3 + j] = r[j].as<float>();
+              id(ems_heat_val)[k] = id(ems_heat_orig)[k] = h[cur[k]].as<float>();
+            }
+            break;
+          }
+      - if:
+          condition:
+            lambda: return !id(ems_heat_id).empty();
+          then:
+            - script.execute: ems_heat_render
+            - lvgl.widget.show: ems_heat_overlay
+
+  - id: ems_heat_step
+    parameters:
+      which: int
+      dir: int
+    then:
+      - lambda: |-
+          if (id(ems_heat_val).size() < 3 || which < 0 || which > 2) return;
+          float lo = id(ems_heat_rng)[which * 3], hi = id(ems_heat_rng)[which * 3 + 1];
+          float step = id(ems_heat_rng)[which * 3 + 2];
+          float v = id(ems_heat_val)[which];
+          if (std::isnan(v) || std::isnan(step) || step <= 0) return;
+          v = roundf((v + dir * step) / step) * step;
+          id(ems_heat_val)[which] = std::max(lo, std::min(hi, v));
+      - script.execute: ems_heat_render
+
+  - id: ems_heat_render
+    then:
+      - lambda: |-
+          auto de = [](double v, int dec) -> std::string {
+            char b[24];
+            snprintf(b, sizeof(b), "%.*f", dec, v);
+            std::string s = b;
+            for (auto &c : s) if (c == '.') c = ',';
+            return s;
+          };
+          auto fmt = [&](int k, float v) -> std::string {
+            if (k == 0) return de(v, 1) + " °C";
+            if (k == 1) return de(v, 1);
+            return std::string(v > 0.05f ? "+" : "") + de(v, 0) + " K";
+          };
+          std::string title = "Heizung " + id(ems_heat_name);
+          lv_label_set_text(id(ems_heat_title), title.c_str());
+          lv_obj_t *rows[3] = {id(ems_heat_row_room), id(ems_heat_row_slope), id(ems_heat_row_shift)};
+          lv_obj_t *vals[3] = {id(ems_heat_room_label), id(ems_heat_slope_label), id(ems_heat_shift_label)};
+          lv_obj_t *nows[3] = {id(ems_heat_room_now), id(ems_heat_slope_now), id(ems_heat_shift_now)};
+          for (int k = 0; k < 3; k++) {
+            float v = id(ems_heat_val)[k], o = id(ems_heat_orig)[k];
+            lv_obj_set_hidden(rows[k], std::isnan(v));
+            if (std::isnan(v)) continue;
+            lv_label_set_text(vals[k], fmt(k, v).c_str());
+            std::string now = fabsf(v - o) > 0.01f ? "bisher " + fmt(k, o) : "";
+            lv_label_set_text(nows[k], now.c_str());
+          }
+          lv_label_set_text(id(ems_heat_info),
+              "Neigung: wie stark der Vorlauf bei Kälte steigt. Niveau: hebt oder senkt die ganze Kurve. "
+              "In kleinen Schritten ändern und einen Tag abwarten. Mehr in der EMS-Hilfe unter Heizkurve.");
+
+  - id: ems_heat_save
+    then:
+      - lambda: |-
+          if (id(ems_heat_id).empty() || id(ems_heat_val).size() < 3) return;
+          const char *keys[3] = {"room_target", "slope", "shift"};
+          JsonDocument d;
+          bool changed = false;
+          for (int k = 0; k < 3; k++) {
+            float v = id(ems_heat_val)[k], o = id(ems_heat_orig)[k];
+            if (std::isnan(v) || fabsf(v - o) < 0.01f) continue;
+            d[keys[k]] = k == 2 ? (float) lroundf(v) : roundf(v * 10.0f) / 10.0f;
+            changed = true;
+          }
+          if (!changed) {
+            id(ems_set_status).execute("Nichts geändert", true);
+            return;
+          }
+          std::string s;
+          serializeJson(d, s);
+          id(ems_set_status).execute("Sende an Wärmepumpe …", true);
+          id(ems_post).execute("/api/v1/integration/display/heating/" + id(ems_heat_id), s);
+      - lvgl.widget.hide: ems_heat_overlay
 
 text_sensor:
   - platform: wifi_info
