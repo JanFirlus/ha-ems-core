@@ -1,4 +1,4 @@
-# Home-Panel 1024x600: Räume und Geräte aus Home Assistant, dazu die EMS-Seiten.
+# Home-Panel (1024x600 oder 800x480): Räume und Geräte aus Home Assistant, dazu die EMS-Seiten.
 #
 # Startseite: oben Uhr, Datum, Energie jetzt (PV, Haus, Speicher, Netz) und
 # Außentemperatur; links die Räume (Bereiche aus Home Assistant), rechts die
@@ -13,7 +13,10 @@
 # dafür die Aktion ems_core.panel_state ab (alle ${home_poll_interval}, bei
 # gedimmtem Display seltener) und schaltet über ems_core.panel_action.
 #
-# Braucht: ui-800x480.yaml (mit ems_ui_width 1024 / ems_ui_height 600),
+# Größe über ems_ui_width/ems_ui_height (wie ui-800x480.yaml) und die
+# home_*-Maße unten; die 5"-Vorlagen setzen sie für 800x480.
+#
+# Braucht: ui-800x480.yaml,
 # ems-core.yaml, Home Assistant mit EMS Core ab 0.13 und beim ESPHome-Gerät
 # „Aktionen ausführen“ erlaubt.
 
@@ -23,6 +26,16 @@ substitutions:
   # ohne Berührung nach so vielen Sekunden von den EMS-Seiten zurück zur
   # Home-Seite (0 = nie)
   home_return_after_s: "300"
+  # Maße (Standard 10" 1024x600; 5" 800x480: siehe home-panel-5.yaml)
+  home_top: 64
+  home_rail: 216
+  home_tile_w: 187
+  home_tile_h: 150
+  home_date_x: 116
+  # Datum neben der Uhr ausblenden (5": zu wenig Platz)
+  home_hide_date: "false"
+  home_chips_x: 270
+  home_chips_w: 580
 
 font:
   # Piktogramme der Kacheln (Material Design Icons)
@@ -165,8 +178,8 @@ lvgl:
         id: home_root
         x: 0
         y: 0
-        width: 1024
-        height: 600
+        width: ${ems_ui_width}
+        height: ${ems_ui_height}
         radius: 0
         border_width: 0
         pad_all: 0
@@ -178,8 +191,8 @@ lvgl:
           - obj:
               x: 0
               y: 0
-              width: 1024
-              height: 64
+              width: ${ems_ui_width}
+              height: ${home_top}
               radius: 0
               border_width: 0
               bg_color: ems_c_surface
@@ -197,13 +210,14 @@ lvgl:
                     text: ""
                     text_color: ems_c_muted
                     align: LEFT_MID
-                    x: 116
+                    x: ${home_date_x}
+                    hidden: ${home_hide_date}
                 # Energie jetzt: antippen öffnet die EMS-Seite Start
                 - button:
                     id: home_ems_btn
-                    x: 270
-                    width: 580
-                    height: 52
+                    x: ${home_chips_x}
+                    width: ${home_chips_w}
+                    height: ${home_top - 12}
                     align: LEFT_MID
                     bg_color: ems_c_surface2
                     shadow_opa: TRANSP
@@ -220,13 +234,13 @@ lvgl:
                       - script.execute: { id: home_open_ems, tab: 0 }
                     widgets:
                       - label: { text: "\U000F0A72", text_font: ems_icons, text_color: ems_c_pv }
-                      - label: { id: home_pv, text: "–", text_font: ems_font_title, width: 92 }
+                      - label: { id: home_pv, text: "–", text_font: ems_font_title }
                       - label: { text: "\U000F02DC", text_font: ems_icons, text_color: ems_c_home }
-                      - label: { id: home_house, text: "–", text_font: ems_font_title, width: 92 }
+                      - label: { id: home_house, text: "–", text_font: ems_font_title }
                       - label: { id: home_bat_icon, text: "\U000F12A3", text_font: ems_icons, text_color: ems_c_battery }
-                      - label: { id: home_bat, text: "–", text_font: ems_font_title, width: 60 }
+                      - label: { id: home_bat, text: "–", text_font: ems_font_title }
                       - label: { text: "\U000F0D3E", text_font: ems_icons, text_color: ems_c_grid }
-                      - label: { id: home_grid, text: "–", text_font: ems_font_title, width: 104 }
+                      - label: { id: home_grid, text: "–", text_font: ems_font_title }
                 - label:
                     id: home_outdoor
                     text: ""
@@ -253,9 +267,9 @@ lvgl:
           # --- Räume ----------------------------------------------------------
           - obj:
               x: 0
-              y: 64
-              width: 216
-              height: 536
+              y: ${home_top}
+              width: ${home_rail}
+              height: ${ems_ui_height - home_top}
               radius: 0
               border_width: 0
               bg_color: ems_c_bg
@@ -266,8 +280,8 @@ lvgl:
                     id: home_rooms
                     x: 0
                     y: 0
-                    width: 216
-                    height: 460
+                    width: ${home_rail}
+                    height: ${ems_ui_height - home_top - 76}
                     radius: 0
                     border_width: 0
                     bg_opa: TRANSP
@@ -278,7 +292,7 @@ lvgl:
                     x: 10
                     y: -10
                     align: BOTTOM_LEFT
-                    width: 196
+                    width: ${home_rail - 20}
                     height: 60
                     radius: 12
                     bg_color: ems_c_accent
@@ -300,10 +314,10 @@ lvgl:
                           x: 46
           # --- Kacheln des gewählten Raums -----------------------------------
           - obj:
-              x: 216
-              y: 64
-              width: 808
-              height: 536
+              x: ${home_rail}
+              y: ${home_top}
+              width: ${ems_ui_width - home_rail}
+              height: ${ems_ui_height - home_top}
               radius: 0
               border_width: 0
               bg_opa: TRANSP
@@ -317,7 +331,7 @@ lvgl:
                     text_color: ems_c_accent
                     x: 12
                     y: 14
-                    width: 360
+                    width: ${(ems_ui_width - home_rail) // 2 - 20}
                     long_mode: DOT
                 - label:
                     id: home_status
@@ -327,14 +341,14 @@ lvgl:
                     align: TOP_RIGHT
                     x: -14
                     y: 16
-                    width: 420
+                    width: ${(ems_ui_width - home_rail) // 2 - 20}
                     long_mode: DOT
                 - obj:
                     id: home_tiles
                     x: 0
                     y: 48
-                    width: 808
-                    height: 488
+                    width: ${ems_ui_width - home_rail}
+                    height: ${ems_ui_height - home_top - 48}
                     radius: 0
                     border_width: 0
                     bg_opa: TRANSP
@@ -349,7 +363,7 @@ lvgl:
                     text_color: ems_c_muted
                     text_align: CENTER
                     long_mode: WRAP
-                    width: 580
+                    width: ${ems_ui_width - home_rail - 40}
                     align: CENTER
                     hidden: true
 
@@ -618,6 +632,7 @@ script:
               lv_obj_t *n = label(b, f_title, C_TEXT);
               lv_obj_set_width(n, lv_pct(100));
               lv_label_set_long_mode(n, LV_LABEL_LONG_MODE_DOTS);
+              lv_obj_set_height(n, lv_font_get_line_height(f_title));
               lv_label_set_text(n, txt(r["n"]).c_str());
               lv_obj_align(n, LV_ALIGN_TOP_LEFT, 0, 8);
               lv_obj_t *sub = label(b, f_norm, C_MUTED);
@@ -685,7 +700,7 @@ script:
               std::string k = txt(t["k"]);
               lv_obj_t *o = lv_obj_create(id(home_tiles));
               lv_obj_add_style(o, id(home_tile_style), LV_PART_MAIN);
-              lv_obj_set_size(o, 187, 150);
+              lv_obj_set_size(o, ${home_tile_w}, ${home_tile_h});
               lv_obj_set_scrollable(o, false);
               lv_obj_add_event_cb(o, on_event, LV_EVENT_CLICKED, (void *) (intptr_t) (i * 16));
               lv_obj_t *ic = label(o, f_icon, C_MUTED);
@@ -726,7 +741,7 @@ script:
                 lv_obj_align(val, LV_ALIGN_BOTTOM_MID, 0, -10);
               } else if (!t["b"].isNull()) {
                 sl = lv_slider_create(o);
-                lv_obj_set_size(sl, 150, 12);
+                lv_obj_set_size(sl, ${home_tile_w} - 37, 12);
                 lv_slider_set_range(sl, 1, 100);
                 lv_obj_set_ext_click_area(sl, 16);
                 lv_obj_set_style_bg_color(sl, lv_color_hex(C_SURF2), LV_PART_MAIN);
