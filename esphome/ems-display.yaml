@@ -39,6 +39,8 @@ packages:
       - esphome/packages/crowpanel-5.yaml
       - esphome/packages/ems-core.yaml
       - esphome/packages/ui-800x480.yaml
+      # Seite „Shift2Family“ dazu: Zeile einkommentieren (Anleitung: esphome/README.md)
+      # - esphome/packages/shift2family.yaml
 
 wifi:
   ssid: !secret wifi_ssid

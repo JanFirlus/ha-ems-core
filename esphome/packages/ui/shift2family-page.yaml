@@ -1,0 +1,306 @@
+# Inhalt der Shift2Family-Seite, unabhängig davon, wo sie hängt.
+#
+# Shift2Family hat keinen eigenen Server: die App schickt die Pläne an Home
+# Assistant (Integration „Shift2Family“, firlus_schichtplan). Das Display holt
+# sie von dort über die ESPHome-Verbindung, mit einer einzigen Aktion
+# (calendar.get_events, nur lesend). Home Assistant bereitet die Antwort mit
+# der Vorlage unten fertig auf; Notizen und Orte bleiben dabei in Home
+# Assistant. Personen findet die Vorlage selbst.
+#
+# Die Fläche s2f_page entsteht ausgeblendet über allem. Wer sie zeigt, hängt
+# sie um: shift2family.yaml macht daraus eine Seite im EMS-Display. Ein Gerät
+# nur für Shift2Family könnte sie bildschirmfüllend einblenden.
+#
+# Braucht Schriften und Farben (ems_font, ems_font_title, ems_c_*) und
+# ems_ui_width, aber keine EMS-Daten.
+
+substitutions:
+  # gemeinsamer Kalender der Integration
+  s2f_calendar: calendar.familienplaner
+  # Abfrage bei Home Assistant
+  s2f_poll_interval: 60s
+
+globals:
+  # Antwort von Home Assistant (aufbereitet), letzter Erfolg, laufende Abfrage
+  - id: s2f_body
+    type: std::string
+    initial_value: '""'
+  - id: s2f_last_ok
+    type: uint32_t
+    initial_value: "0"
+  - id: s2f_pending_since
+    type: uint32_t
+    initial_value: "0"
+  - id: s2f_err
+    type: std::string
+    initial_value: '""'
+
+interval:
+  - interval: ${s2f_poll_interval}
+    startup_delay: 10s
+    then:
+      - script.execute: s2f_poll
+  - interval: 5s
+    then:
+      - script.execute: s2f_render_status
+
+script:
+  - id: s2f_poll
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!global_api_server->is_connected()) return true;
+              // Abfrage läuft noch; nach 20 s gilt sie als verloren
+              return id(s2f_pending_since) != 0 && millis() - id(s2f_pending_since) < 20000;
+          then:
+            - script.stop: s2f_poll
+      - lambda: id(s2f_pending_since) = std::max<uint32_t>(millis(), 1);
+      - homeassistant.action:
+          action: calendar.get_events
+          data:
+            entity_id: ${s2f_calendar}
+            duration: "168:00:00"
+          capture_response: true
+          # p: Personen (n Name, h heute, hz Uhrzeit, m morgen, mz Uhrzeit, f = 1: frei)
+          # d: Tage (t Titel, e Einträge mit z Uhrzeit, s Text), u: letzte Übertragung,
+          # c = 1: heute alle frei. Nur Text und Zahlen, kein null/true.
+          response_template: |-
+            {%- set cal = '${s2f_calendar}' -%}
+            {%- set wd = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] -%}
+            {%- set today = now().date() -%}
+            {%- macro clean(t, n) -%}
+            {{ t | string | regex_replace('[^ -~\u00a0-\u024f\u2013-\u2026€]', '') | regex_replace(' +', ' ') | trim | truncate(n, true, '…', 0) }}
+            {%- endmacro -%}
+            {%- macro times(a) -%}
+            {%- if a and a.get('beginn') and a.get('ende') -%}{{ a['beginn'][11:16] }}–{{ a['ende'][11:16] }}{%- endif -%}
+            {%- endmacro -%}
+            {%- set ns = namespace(p=[], d=[]) -%}
+            {%- for s in integration_entities('firlus_schichtplan') | select('match', '^sensor[.].+_schicht_heute$') | sort -%}
+            {%- set b = s[7:-14] -%}
+            {%- set m = 'sensor.' ~ b ~ '_schicht_morgen' -%}
+            {%- set free = states('binary_sensor.' ~ b ~ '_frei') -%}
+            {%- set cat = namespace(t='') -%}
+            {%- for k, v in [('urlaub', 'Urlaub'), ('sonderurlaub', 'Sonderurlaub'), ('dienstreise', 'Dienstreise'), ('schulung', 'Schulung'), ('bildungsurlaub', 'Bildungsurlaub')] -%}
+            {%- if not cat.t and is_state('binary_sensor.' ~ b ~ '_' ~ k, 'on') -%}{%- set cat.t = v -%}{%- endif -%}
+            {%- endfor -%}
+            {%- set leer = ['Keine Schicht', 'unknown', 'unavailable'] -%}
+            {%- set h = states(s) -%}
+            {%- if cat.t and h not in leer -%}{%- set ht = cat.t ~ ' · ' ~ h -%}
+            {%- elif cat.t -%}{%- set ht = cat.t -%}
+            {%- elif h in ['unknown', 'unavailable'] -%}{%- set ht = 'Keine Daten' -%}
+            {%- elif h not in leer -%}{%- set ht = h -%}
+            {%- elif free == 'on' -%}{%- set ht = 'Frei' -%}
+            {%- else -%}{%- set ht = 'Kein Plan für heute' -%}
+            {%- endif -%}
+            {%- set mo = states(m) -%}
+            {%- set mt = 'Keine Daten' if mo in ['unknown', 'unavailable'] else 'Keine Schicht eingetragen' if mo in leer else mo -%}
+            {%- set ns.p = ns.p + [{'n': clean(device_attr(s, 'name_by_user') or device_attr(s, 'name') or b, 40),
+                'h': clean(ht, 80), 'hz': times(states[s].attributes if states[s] else {}),
+                'm': clean(mt, 80), 'mz': times(states[m].attributes if states[m] else {}), 'f': 1 if free == 'on' else 0}] -%}
+            {%- endfor -%}
+            {%- set ev = ((response or {}).get(cal) or {}).get('events', []) -%}
+            {%- for o in range(7) -%}
+            {%- set day = today + timedelta(days=o) -%}
+            {%- set iso = day | string -%}
+            {%- set l = namespace(e=[]) -%}
+            {%- for e in ev -%}
+            {%- set a = e['start'] | string -%}
+            {%- set z = e['end'] | string -%}
+            {%- if (a[:10] == iso or (o == 0 and a[:10] < iso)) and l.e | length < 12 -%}
+            {%- if 'T' not in a -%}
+            {%- set last = strptime(z[:10], '%Y-%m-%d').date() - timedelta(days=1) -%}
+            {%- set t = 'ganztägig' if last <= day else 'bis ' ~ wd[last.weekday()] ~ last.strftime(' %d.%m.') -%}
+            {%- elif a[:10] < iso -%}{%- set t = 'bis ' ~ (z[11:16] if z[:10] == iso else z[8:10] ~ '.' ~ z[5:7] ~ '.') -%}
+            {%- else -%}{%- set t = a[11:16] ~ '–' ~ z[11:16] -%}
+            {%- endif -%}
+            {%- set l.e = l.e + [{'z': t, 's': clean(e['summary'], 90)}] -%}
+            {%- endif -%}
+            {%- endfor -%}
+            {%- if l.e -%}
+            {%- set name = 'Heute' if o == 0 else 'Morgen' if o == 1 else wd[day.weekday()] -%}
+            {%- set ns.d = ns.d + [{'t': name ~ day.strftime(' %d.%m.'), 'e': l.e}] -%}
+            {%- endif -%}
+            {%- endfor -%}
+            {%- set u = states('sensor.familie_letzte_uebertragung') | as_datetime(none) -%}
+            {{ {'p': ns.p, 'd': ns.d, 'u': (u | as_local).strftime('%d.%m. %H:%M') if u else '',
+                'c': 1 if is_state('binary_sensor.familie_gemeinsam_frei', 'on') else 0} | to_json }}
+          on_success:
+            - lambda: |-
+                id(s2f_pending_since) = 0;
+                id(s2f_last_ok) = std::max<uint32_t>(millis(), 1);
+                id(s2f_err) = "";
+                std::string s;
+                JsonVariantConst r = response["response"];
+                // Home Assistant macht aus dem JSON-Text der Vorlage ein Objekt
+                if (r.is<const char *>()) s = r.as<std::string>(); else serializeJson(r, s);
+                if (s != id(s2f_body)) {
+                  id(s2f_body) = s;
+                  id(s2f_render).execute();
+                }
+            - script.execute: s2f_render_status
+          on_error:
+            - lambda: |-
+                id(s2f_pending_since) = 0;
+                ESP_LOGW("s2f", "calendar.get_events: %s", error.c_str());
+                id(s2f_err) = "Home Assistant: " + error;
+            - script.execute: s2f_render_status
+
+  # Statuszeile oben rechts und Hinweis statt Inhalt
+  - id: s2f_render_status
+    then:
+      - lambda: |-
+          bool conn = global_api_server->is_connected();
+          // ohne frische Daten stimmt „Heute“ irgendwann nicht mehr: nach 15 min ausblenden
+          bool fresh = id(s2f_last_ok) != 0 && millis() - id(s2f_last_ok) < 15 * 60000UL;
+          bool lost = id(s2f_pending_since) != 0 && millis() - id(s2f_pending_since) > 20000;
+          std::string status, hint;
+          JsonDocument doc = json::parse_json(id(s2f_body).empty() ? std::string("{}") : id(s2f_body));
+          if (fresh) {
+            std::string u = doc["u"] | "";
+            status = u.empty() ? std::string("Stand unbekannt") : "Stand " + u;
+            if ((doc["c"] | 0) == 1) status = "Heute haben alle frei  ·  " + status;
+            if (doc["p"].size() == 0)
+              hint = "In Home Assistant sind noch keine Pläne angekommen. Integration „Shift2Family“ einrichten und in der App übertragen.";
+          }
+          std::string problem;
+          if (!conn) problem = "Keine Verbindung zu Home Assistant. Shift2Family braucht Home Assistant.";
+          else if (!id(s2f_err).empty()) problem = id(s2f_err);
+          else if (lost) problem = "Keine Antwort von Home Assistant: beim ESPHome-Gerät Aktionen erlauben";
+          else if (!fresh) problem = "Lade Pläne aus Home Assistant …";
+          if (!fresh) hint = problem;
+          else if (!problem.empty()) status = problem;
+          lv_label_set_text(id(s2f_status_label), status.c_str());
+          lv_obj_set_style_text_color(id(s2f_status_label),
+              lv_color_hex(fresh && !problem.empty() ? 0xef5a5a : 0x8fa5a3), LV_PART_MAIN);
+          lv_label_set_text(id(s2f_hint), hint.c_str());
+          lv_obj_set_hidden(id(s2f_hint), hint.empty());
+          lv_obj_set_hidden(id(s2f_content), !hint.empty());
+
+  # Karten je Person, darunter die nächsten sieben Tage
+  - id: s2f_render
+    then:
+      - lambda: |-
+          JsonDocument doc = json::parse_json(id(s2f_body));
+          lv_obj_t *root = id(s2f_content);
+          lv_obj_clean(root);
+          lv_obj_set_flex_flow(root, LV_FLEX_FLOW_ROW_WRAP);
+          lv_obj_set_style_pad_row(root, 8, LV_PART_MAIN);
+          lv_obj_set_style_pad_column(root, 10, LV_PART_MAIN);
+          const int W = ${ems_ui_width} - 20;
+          auto box = [&](lv_obj_t *parent, int w, bool card) {
+            lv_obj_t *o = lv_obj_create(parent);
+            lv_obj_set_size(o, w, LV_SIZE_CONTENT);
+            lv_obj_set_scrollable(o, false);
+            lv_obj_set_style_radius(o, 10, LV_PART_MAIN);
+            lv_obj_set_style_bg_color(o, lv_color_hex(0x0f2527), LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_MAIN);
+            lv_obj_set_style_border_color(o, lv_color_hex(0x22474a), LV_PART_MAIN);
+            lv_obj_set_style_border_width(o, card ? 1 : 0, LV_PART_MAIN);
+            lv_obj_set_style_pad_all(o, 10, LV_PART_MAIN);
+            return o;
+          };
+          auto text = [&](lv_obj_t *parent, const char *t, int x, int w, uint32_t color, bool title) {
+            lv_obj_t *l = lv_label_create(parent);
+            lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+            lv_obj_set_style_text_font(l, title ? id(ems_font_title)->get_lv_font() : id(ems_font)->get_lv_font(), LV_PART_MAIN);
+            lv_obj_set_style_text_color(l, lv_color_hex(color), LV_PART_MAIN);
+            lv_obj_set_width(l, w);
+            lv_obj_set_height(l, title ? 28 : 23);
+            lv_label_set_text(l, t);
+            lv_obj_set_x(l, x);
+            return l;
+          };
+          JsonArrayConst people = doc["p"];
+          int n = people.size(), cols = n < 1 ? 1 : (n > 4 ? 3 : n);
+          int cw = (W - (cols - 1) * 10) / cols, iw = cw - 22;
+          for (JsonObjectConst p : people) {
+            lv_obj_t *c = box(root, cw, true);
+            lv_obj_set_height(c, 150);
+            text(c, p["n"] | "", 0, iw, 0xe6b95c, true);
+            const char *head[2] = {"Heute", "Morgen"};
+            const char *what[2] = {p["h"] | "", p["m"] | ""};
+            const char *when[2] = {p["hz"] | "", p["mz"] | ""};
+            bool is_free = (p["f"] | 0) == 1;
+            for (int i = 0; i < 2; i++) {
+              int y = 30 + i * 50;
+              lv_obj_set_y(text(c, head[i], 0, 64, 0x8fa5a3, false), y);
+              lv_obj_t *z = text(c, when[i], 68, iw - 68, 0x8fa5a3, false);
+              lv_obj_set_y(z, y);
+              lv_obj_set_y(text(c, what[i], 0, iw, i == 0 && is_free ? 0x25b366 : 0xeef0e8, false), y + 23);
+            }
+          }
+          for (JsonObjectConst d : doc["d"].as<JsonArrayConst>()) {
+            lv_obj_t *c = box(root, W, false);
+            text(c, d["t"] | "", 0, 150, 0xe6b95c, false);
+            int y = 0;
+            for (JsonObjectConst e : d["e"].as<JsonArrayConst>()) {
+              lv_obj_set_y(text(c, e["z"] | "", 156, 130, 0x8fa5a3, false), y);
+              lv_obj_set_y(text(c, e["s"] | "", 292, W - 20 - 292, 0xeef0e8, false), y);
+              y += 26;
+            }
+          }
+
+lvgl:
+  widgets:
+    - obj:
+        id: s2f_page
+        hidden: true
+        x: 0
+        y: 0
+        width: 100%
+        height: 100%
+        radius: 0
+        border_width: 0
+        pad_all: 10
+        bg_color: ems_c_bg
+        bg_opa: COVER
+        layout:
+          type: FLEX
+          flex_flow: COLUMN
+          pad_row: 6
+        scrollable: false
+        widgets:
+          - obj:
+              width: 100%
+              height: 30
+              radius: 0
+              border_width: 0
+              pad_all: 0
+              bg_opa: TRANSP
+              scrollable: false
+              widgets:
+                - label:
+                    text: "Shift2Family"
+                    text_font: ems_font_title
+                    text_color: ems_c_accent
+                    align: LEFT_MID
+                - label:
+                    id: s2f_status_label
+                    text: ""
+                    text_color: ems_c_muted
+                    width: 78%
+                    height: 23
+                    text_align: RIGHT
+                    long_mode: DOT
+                    align: RIGHT_MID
+          # Inhalt der Seite, füllt s2f_render
+          - obj:
+              id: s2f_content
+              hidden: true
+              width: 100%
+              flex_grow: 1
+              radius: 0
+              border_width: 0
+              pad_all: 0
+              bg_opa: TRANSP
+              scrollbar_mode: "OFF"
+          - label:
+              id: s2f_hint
+              text: "Lade Pläne aus Home Assistant …"
+              text_color: ems_c_muted
+              text_align: CENTER
+              long_mode: WRAP
+              width: 100%
+              pad_top: 120
