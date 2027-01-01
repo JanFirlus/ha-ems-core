@@ -4,9 +4,9 @@
 # Wie ems-display-standalone.yaml (Kopplung per Code), dazu Sprache direkt
 # über das EMS: Wake-Word auf dem Display, die Aufnahme geht ans EMS. Das EMS
 # braucht dafür unter Einstellungen → KI-Assistent einen OpenAI- oder
-# Gemini-Schlüssel (Spracherkennung + Sprachausgabe). Befehle wie „Ladeziel
-# auf 80 Prozent“ führt das EMS selbst aus, andere Fragen beantwortet der
-# KI-Assistent. Anleitung: esphome/README.md
+# Gemini-Schlüssel (Spracherkennung). Befehle wie „Ladeziel auf 80 Prozent“
+# führt das EMS selbst aus, andere Fragen beantwortet der KI-Assistent. Die
+# Antwort steht als Text auf dem Display. Anleitung: esphome/README.md
 #
 # secrets.yaml braucht:
 #

@@ -29,7 +29,7 @@ Zwei Wege zum EMS, die Oberfläche ist dieselbe:
 | Vorlage | `ems-display.yaml`, mit Sprache `ems-display-advance.yaml` | `ems-display-standalone.yaml`, mit Sprache `ems-display-standalone-advance.yaml` |
 | Anmeldung | automatisch über den EMS-Zugang in HA | 6-stelliger Code am Display, im EMS unter „Mein Konto → Gerät koppeln“ bestätigen |
 | Uhrzeit | von HA | per NTP aus dem Internet |
-| Sprache | Assist-Satellit (Whisper/Piper in HA), Gesprächsagent „EMS“ | Aufnahme geht ans EMS (OpenAI- oder Gemini-Schlüssel im EMS) |
+| Sprache | Assist-Satellit (Whisper/Piper in HA), Gesprächsagent „EMS“ | Aufnahme geht ans EMS (OpenAI- oder Gemini-Schlüssel im EMS), Antwort als Text, ohne Ton |
 
 Einstellungen des Displays (Helligkeit, Dimmen, Nachtmodus, Verbindung,
 Neu anmelden/koppeln, Neustart) liegen in beiden Fällen **am Display selbst**:
@@ -337,7 +337,9 @@ Vorlage [`ems-display-standalone-advance.yaml`](ems-display-standalone-advance.y
 Wake-Word auf dem Display, danach nimmt es auf, bis du etwa 1 s still bist
 (höchstens 8 s), und schickt die Aufnahme ans EMS. Das EMS erkennt den Text,
 führt Befehle aus (dieselben Sätze wie oben) oder fragt den KI-Assistenten und
-schickt die Antwort als Sprache zurück.
+schickt die Antwort als Text zurück. Das Display zeigt sie an, je nach Länge 6 bis
+30 s, Tippen schließt sie. Vorgelesen wird sie nicht: Sprachausgabe gibt es nur
+mit Home Assistant.
 
 - Im EMS unter Einstellungen → KI-Assistent einen **OpenAI**- oder
   **Gemini**-Schlüssel eintragen (Anthropic hat keine Spracherkennung). Die

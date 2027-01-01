@@ -6,8 +6,9 @@
 # - Das EMS erkennt den Text (OpenAI oder Gemini, Schlüssel im EMS unter
 #   Einstellungen → KI-Assistent), führt Befehle selbst aus („Ladeziel auf
 #   80 Prozent“, „Lademodus auf Nur PV“, „Laden pausieren“), beantwortet
-#   alles andere mit dem KI-Assistenten und liefert die Antwort als Sprache.
-# - Mikrofon, Lautsprecher und Verstärker wie voice-crowpanel-advance-5.yaml
+#   alles andere mit dem KI-Assistenten. Die Antwort steht als Text auf dem
+#   Display, vorgelesen wird sie nicht (Sprachausgabe nur mit Home Assistant).
+# - Mikrofon wie voice-crowpanel-advance-5.yaml, der Verstärker bleibt aus
 #   (DIP-Schalter „MIC & SPK“). Nur mit crowpanel-advance-5.yaml,
 #   ems-core.yaml (ems_login: code) und ui-800x480.yaml zusammen nutzen.
 #
@@ -21,8 +22,6 @@ substitutions:
   ems_voice_gain: "4"
   # längste Aufnahme in Sekunden
   ems_voice_max_s: "8"
-  # Lautstärke der Antwort beim Start (0–100 %)
-  ems_volume_pct: "80%"
 
 esphome:
   on_boot:
@@ -31,7 +30,7 @@ esphome:
         - lambda: |-
             uint8_t cmd[1] = {2};       // Mikrofon-Pfad
             id(bus_a).write(0x30, cmd, 1);
-            cmd[0] = 249;               // Verstärker aus, bis eine Antwort kommt
+            cmd[0] = 249;               // Verstärker aus, der Lautsprecher wird nicht genutzt
             id(bus_a).write(0x30, cmd, 1);
 
 # GPIO19/20 sind hier das Mikrofon (sonst USB-JTAG): Log über UART0
@@ -41,9 +40,6 @@ logger:
 i2s_audio:
   - id: i2s_mic
     i2s_lrclk_pin: GPIO19
-  - id: i2s_spk
-    i2s_lrclk_pin: GPIO6
-    i2s_bclk_pin: GPIO5
 
 globals:
   # Aufnahme: 0 = aus, 1 = nimmt auf, 2 = fertig (hochladen), 3 = nichts gehört.
@@ -123,31 +119,6 @@ microphone:
           if (buf.size() + 2 > max_bytes) id(ems_rec_state) = heard ? 2 : 3;
           else if (heard && now - id(ems_rec_last_voice) > 900) id(ems_rec_state) = 2;
           else if (!heard && t > 5000) id(ems_rec_state) = 3;
-
-speaker:
-  - platform: i2s_audio
-    id: ems_speaker
-    i2s_audio_id: i2s_spk
-    dac_type: external
-    i2s_dout_pin: GPIO4
-    channel: mono
-    sample_rate: 16000
-    bits_per_sample: 16bit
-  # Antworten kommen meist mit 24 kHz: auf 16 kHz umrechnen
-  - platform: resampler
-    id: ems_spk_resampler
-    output_speaker: ems_speaker
-
-media_player:
-  - platform: speaker
-    id: ems_player
-    name: Lautsprecher
-    buffer_size: 400000
-    volume_initial: ${ems_volume_pct}
-    announcement_pipeline:
-      speaker: ems_spk_resampler
-      format: WAV
-      num_channels: 1
 
 micro_wake_word:
   id: ems_mww
@@ -235,8 +206,6 @@ script:
           id(ems_voice_busy) = true;
           // Token läuft bald ab: während der Aufnahme erneuern
           if ((int32_t) (id(ems_access_until) - millis()) < 60000) id(ems_refresh_token).execute();
-          uint8_t cmd[1] = {249};
-          id(bus_a).write(0x30, cmd, 1);
           id(ems_rec).clear();
           id(ems_rec).reserve((size_t) ${ems_voice_max_s} * 16000 * 2);
           id(ems_rec_noise) = 0;
@@ -332,39 +301,20 @@ script:
                   }
                   id(ems_voice_job) = "";
                   id(ems_voice_show).execute(heard.empty() ? "Antwort" : "„" + heard + "“", reply);
-                  std::string audio = doc["audio"] | "";
                   bool action = doc["action"] | false;
                   if (action) id(ems_poll).execute();
-                  if (status == "done" && !audio.empty()) id(ems_voice_play).execute(id(ems_root) + audio);
-                  else id(ems_voice_finish).execute();
+                  id(ems_voice_finish).execute();
 
-  - id: ems_voice_play
-    parameters:
-      url: string
-    then:
-      - lambda: |-
-          uint8_t cmd[1] = {248};         // Verstärker an
-          id(bus_a).write(0x30, cmd, 1);
-      - media_player.play_media:
-          id: ems_player
-          media_url: !lambda return url;
-          announcement: true
-      - delay: 1s
-      - wait_until:
-          condition:
-            lambda: return id(ems_player)->state == media_player::MEDIA_PLAYER_STATE_IDLE;
-          timeout: 60s
-      - script.execute: ems_voice_finish
-
-  # Durchlauf beenden: Verstärker aus, EMS-Abruf wieder an, Einblendung später weg
+  # Durchlauf beenden: EMS-Abruf wieder an. Die Einblendung bleibt je nach
+  # Textlänge 6 bis 30 s stehen, damit man die Antwort lesen kann.
   - id: ems_voice_finish
     mode: restart
     then:
       - lambda: |-
-          uint8_t cmd[1] = {249};
-          id(bus_a).write(0x30, cmd, 1);
           id(ems_voice_busy) = false;
-      - delay: 6s
+      - delay: !lambda |-
+          const size_t len = strlen(lv_label_get_text(id(ems_voice_text)));
+          return std::min<uint32_t>(6000 + len * 60, 30000);
       - if:
           condition:
             lambda: return !id(ems_voice_busy);
