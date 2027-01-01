@@ -42,6 +42,9 @@ packages:
       - esphome/packages/ems-core.yaml
       - esphome/packages/ui-800x480.yaml
       - esphome/packages/home.yaml
+      # Seite „Shift2Family“ dazu: Zeilen einkommentieren (Anleitung: esphome/README.md)
+      # - esphome/packages/shift2family.yaml
+      # - esphome/packages/shift2family-home.yaml
 
 wifi:
   ssid: !secret wifi_ssid

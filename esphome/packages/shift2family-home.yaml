@@ -1,0 +1,6 @@
+# Home-Panel: „Shift2Family“ als Hauptansicht wählbar machen (Zahnrad → Start).
+# Nur zusammen mit home.yaml und shift2family.yaml.
+select:
+  - id: !extend home_main_view
+    options:
+      - Shift2Family

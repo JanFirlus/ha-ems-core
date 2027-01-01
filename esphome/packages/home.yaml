@@ -165,7 +165,13 @@ esphome:
           lv_label_set_text(lbl, "Start");
           lv_obj_align(lbl, LV_ALIGN_TOP_LEFT, 440, 160);
           lv_obj_t *dd = lv_dropdown_create(card);
-          lv_dropdown_set_options(dd, "Räume\nEnergie\nLaden\nVerlauf\nHeizung\nGeräte\nPreis");
+          // dieselben Einträge wie die Auswahl „Hauptansicht“ (Pakete können welche ergänzen)
+          std::string opts;
+          for (const auto &o : id(home_main_view).traits.get_options()) {
+            if (!opts.empty()) opts += "\n";
+            opts += o;
+          }
+          lv_dropdown_set_options(dd, opts.c_str());
           lv_obj_set_width(dd, 200);
           lv_dropdown_set_symbol(dd, "\U000F0140");
           lv_obj_align(dd, LV_ALIGN_TOP_LEFT, 520, 150);

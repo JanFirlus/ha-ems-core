@@ -161,6 +161,48 @@ GPIO14…17). Platinen **V2.0** haben einen ESP32-P4 der Revision 3: dort
 im Log etwas von „chip revision“, ist es genau diese Einstellung).
 Mikrofon und Lautsprecher des 10"-Panels nutzt die Vorlage noch nicht.
 
+## Seite „Shift2Family“ (optional)
+
+Ein weiterer Reiter mit den Plänen aus der App Shift2Family: je Person die
+Schicht **heute** und **morgen** mit Uhrzeit, darunter alle Schichten und
+Termine der **nächsten 7 Tage**, oben rechts der Stand der letzten
+Übertragung. Die Seite zeigt nur an, geändert wird in der App.
+
+Die Seite ist **standardmäßig nicht in der Firmware**. Du wählst sie beim
+Flashen: in der Vorlage unter `files:` das `#` vor dieser Zeile entfernen und
+neu installieren.
+
+```yaml
+      - esphome/packages/shift2family.yaml
+```
+
+Im Home-Panel zusätzlich `- esphome/packages/shift2family-home.yaml`, dann
+steht „Shift2Family“ auch unter Zahnrad → **Start** zur Wahl und kann die
+Hauptansicht des Displays sein.
+
+Voraussetzungen:
+
+- Home Assistant mit der Integration
+  [Shift2Family](https://github.com/JanFirlus/ha-shift2family), und die App
+  hat mindestens einmal übertragen. Shift2Family hat keinen eigenen Server,
+  die Pläne liegen nur in Home Assistant. Darum gibt es die Seite bei den
+  Vorlagen ohne Home Assistant nicht.
+- Beim ESPHome-Gerät **„Aktionen ausführen“** erlaubt (wie fürs EMS).
+
+Personen muss man nicht eintragen, das Display übernimmt alle aus der
+Integration. Es fragt einmal pro Minute die Aktion `calendar.get_events` für
+`calendar.familienplaner` ab; Notizen und Orte der Termine verlassen Home
+Assistant dabei nicht. Heißt der Kalender bei dir anders, `s2f_calendar`
+setzen.
+
+| Anzeige | Bedeutung |
+|---|---|
+| Frei (grün) | Shift2Family kennt den Plan für heute, und er ist frei |
+| Kein Plan für heute | Der Schichtplan ist für heute nicht gepflegt, also **nicht** sicher frei |
+| Keine Schicht eingetragen | Für morgen steht keine Schicht im Plan |
+| In Home Assistant sind noch keine Pläne angekommen | Integration fehlt oder die App hat noch nichts übertragen |
+| Keine Verbindung zu Home Assistant | Nach 15 min ohne Verbindung blendet das Display die Pläne aus, damit „Heute“ nicht falsch wird |
+
 ## Voraussetzungen
 
 - EMS (ems-stack) mit der Display-Schnittstelle (`/api/v1/integration/display`)
@@ -367,6 +409,7 @@ mit Home Assistant.
 | `ems_ui_width` / `ems_ui_height` | `800` / `480` | Bildschirmgröße; Home-Panel `1024` / `600` |
 | `home_poll_interval` | `3` | Home-Panel: Abfrage der Räume in Sekunden (gedimmt 15 s) |
 | `home_top`, `home_rail`, `home_tile_w`, `home_tile_h`, `home_chips_x`, `home_chips_w`, `home_date_x`, `home_hide_date` | Werte für 10" | Home-Panel: Maße der Kopfzeile, Raumleiste und Kacheln; `home-panel-5.yaml` setzt sie für 800×480 |
+| `s2f_calendar` / `s2f_poll_interval` | `calendar.familienplaner` / `60s` | Seite Shift2Family: Kalender in Home Assistant und Abfrageintervall |
 | `home_return_after_s` | `300` | Home-Panel: zurück zur Hauptansicht nach so vielen Sekunden ohne Berührung (0 = nie) |
 
 ## Fehlersuche

@@ -178,6 +178,10 @@ Thermostate, Szenen …), dazu alle EMS-Seiten. Die Räume liefert die Aktion
 `ems_core.panel_state` (ab 0.13), geschaltet wird über `ems_core.panel_action`;
 welche Entitäten erscheinen, steuern Bereiche und das Label „Panel“.
 
+Auf Wunsch zeigt das Display auch eine Seite **Shift2Family** (Schichten und
+Termine der Familie aus der gleichnamigen Integration). Sie ist beim Flashen
+wählbar und standardmäßig aus, siehe [`esphome/README.md`](esphome/README.md).
+
 ### Sprachbefehle (Assist)
 
 Ab 0.10 versteht Home Assistant Assist deutsche EMS-Befehle, im Chat der App

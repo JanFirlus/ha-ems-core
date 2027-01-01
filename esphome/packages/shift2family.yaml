@@ -1,0 +1,55 @@
+# Optional: Seite „Shift2Family“ als weiterer Reiter im EMS-Display.
+#
+# Standard ist aus. Einschalten beim Flashen: in der Vorlage unter `files:` die
+# Zeile `- esphome/packages/shift2family.yaml` einkommentieren, im Home-Panel
+# zusätzlich shift2family-home.yaml (dann auch als Hauptansicht wählbar).
+# Ohne die Zeile ist nichts davon in der Firmware.
+#
+# Braucht ui-800x480.yaml und Home Assistant mit der Integration „Shift2Family“
+# (github.com/JanFirlus/ha-shift2family): die Pläne liegen nur dort. Beim
+# ESPHome-Gerät muss „Aktionen ausführen“ erlaubt sein, wie fürs EMS.
+
+packages:
+  s2f_page: !include ui/shift2family-page.yaml
+
+font:
+  # Zeichen für die Leiste unten, die dort sonst nicht gebraucht werden
+  - id: !extend ems_font_tab
+    extras:
+      - file: "gfonts://Roboto@500"
+        glyphs: "2"
+  # Namen und Termine mit Akzenten
+  - id: !extend ems_font
+    extras:
+      - file: "gfonts://Roboto"
+        glyphs: &s2f_accents "ÉÈÇÑŁŚŻéèêëàáâãçñóòôõúùûíìîïøåæłśżźćńąęšžčřěőű„“”’"
+  - id: !extend ems_font_title
+    extras:
+      - file: "gfonts://Roboto@500"
+        glyphs: *s2f_accents
+
+esphome:
+  on_boot:
+    # vor der Hauptansicht des Home-Panels (-100), die den Reiter öffnen kann
+    priority: -50
+    then:
+      - lambda: |-
+          // Reiter zur Laufzeit anhängen: die Liste der Reiter liegt in
+          // ui-800x480.yaml und lässt sich aus einem Paket nicht ergänzen
+          lv_obj_t *tab = lv_tabview_add_tab(id(ems_tabs), "Shift2Family");
+          lv_obj_set_style_pad_all(tab, 0, LV_PART_MAIN);
+          lv_obj_set_scrollable(tab, false);
+          lv_obj_set_parent(id(s2f_page), tab);
+          lv_obj_set_hidden(id(s2f_page), false);
+          // beim Öffnen der Seite gleich abfragen
+          lv_obj_add_event_cb(id(ems_tabs), [](lv_event_t *e) {
+            if (lv_tabview_get_tab_active(id(ems_tabs)) + 1 == lv_tabview_get_tab_count(id(ems_tabs)))
+              id(s2f_poll).execute();
+          }, LV_EVENT_VALUE_CHANGED, nullptr);
+          // Knopf in der Leiste wie die übrigen
+          lv_obj_t *bar = lv_tabview_get_tab_bar(id(ems_tabs));
+          lv_obj_t *btn = lv_obj_get_child(bar, -1);
+          lv_obj_set_style_text_font(btn, id(ems_font_tab)->get_lv_font(), LV_PART_MAIN);
+          lv_obj_set_style_text_color(btn, lv_color_hex(0xe6b95c), (lv_style_selector_t) LV_STATE_CHECKED);
+          lv_obj_set_style_border_color(btn, lv_color_hex(0xe6b95c), (lv_style_selector_t) LV_STATE_CHECKED);
+      - script.execute: s2f_render_status
