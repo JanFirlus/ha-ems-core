@@ -2,10 +2,18 @@
 #
 # Shift2Family hat keinen eigenen Server: die App schickt die Pläne an Home
 # Assistant (Integration „Shift2Family“, firlus_schichtplan). Das Display holt
-# sie von dort über die ESPHome-Verbindung, mit einer einzigen Aktion
-# (calendar.get_events, nur lesend). Home Assistant bereitet die Antwort mit
-# der Vorlage unten fertig auf; Notizen und Orte bleiben dabei in Home
-# Assistant. Personen findet die Vorlage selbst.
+# sie von dort über die ESPHome-Verbindung, nur lesend:
+#  - ab Version 1.5.0 mit firlus_schichtplan.get_overview (Wochenübersicht)
+#  - davor mit calendar.get_events; darauf fällt das Display von selbst zurück,
+#    solange Home Assistant die neue Aktion nicht kennt
+# Home Assistant bereitet beide Antworten mit den Vorlagen unten in dieselbe
+# Form auf; Notizen und Orte bleiben in Home Assistant:
+#   p  Personen: n Name, c Farbe, h/m heute/morgen, hz/mz Uhrzeit,
+#      f/g = 1: heute/morgen sicher frei
+#   d  Tage: t Titel, e Einträge mit z Uhrzeit, s Text, c Farbe
+#   u  letzte Übertragung, c = 1: heute alle frei, x weitere Personen
+# Nur Text und Zahlen, kein null/true: Home Assistant liest das Ergebnis als
+# Python-Literal.
 #
 # Die Fläche s2f_page entsteht ausgeblendet über allem. Wer sie zeigt, hängt
 # sie um: shift2family.yaml macht daraus eine Seite im EMS-Display. Ein Gerät
@@ -34,6 +42,10 @@ globals:
   - id: s2f_err
     type: std::string
     initial_value: '""'
+  # ältere Integration: bis dahin (millis) gleich den Kalender abfragen, 0 = nein
+  - id: s2f_legacy_until
+    type: uint32_t
+    initial_value: "0"
 
 interval:
   - interval: ${s2f_poll_interval}
@@ -56,16 +68,24 @@ script:
               return id(s2f_pending_since) != 0 && millis() - id(s2f_pending_since) < 20000;
           then:
             - script.stop: s2f_poll
-      - lambda: id(s2f_pending_since) = std::max<uint32_t>(millis(), 1);
+      - lambda: |-
+          id(s2f_pending_since) = std::max<uint32_t>(millis(), 1);
+          if (id(s2f_legacy_until) != 0 && (int32_t) (id(s2f_legacy_until) - millis()) > 0) {
+            id(s2f_fetch_calendar).execute();
+          } else {
+            id(s2f_legacy_until) = 0;
+            id(s2f_fetch_overview).execute();
+          }
+
+  # Integration vor 1.5.0
+  - id: s2f_fetch_calendar
+    then:
       - homeassistant.action:
           action: calendar.get_events
           data:
             entity_id: ${s2f_calendar}
             duration: "168:00:00"
           capture_response: true
-          # p: Personen (n Name, h heute, hz Uhrzeit, m morgen, mz Uhrzeit, f = 1: frei)
-          # d: Tage (t Titel, e Einträge mit z Uhrzeit, s Text), u: letzte Übertragung,
-          # c = 1: heute alle frei. Nur Text und Zahlen, kein null/true.
           response_template: |-
             {%- set cal = '${s2f_calendar}' -%}
             {%- set wd = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] -%}
@@ -128,24 +148,127 @@ script:
                 'c': 1 if is_state('binary_sensor.familie_gemeinsam_frei', 'on') else 0} | to_json }}
           on_success:
             - lambda: |-
-                id(s2f_pending_since) = 0;
-                id(s2f_last_ok) = std::max<uint32_t>(millis(), 1);
-                id(s2f_err) = "";
                 std::string s;
                 JsonVariantConst r = response["response"];
-                // Home Assistant macht aus dem JSON-Text der Vorlage ein Objekt
                 if (r.is<const char *>()) s = r.as<std::string>(); else serializeJson(r, s);
-                if (s != id(s2f_body)) {
-                  id(s2f_body) = s;
-                  id(s2f_render).execute();
+                JsonDocument doc = json::parse_json(s);
+                if (doc["p"].size() == 0 && !id(s2f_body).empty()) {
+                  // Home Assistant startet gerade: letzten Stand behalten
+                  id(s2f_pending_since) = 0;
+                  return;
                 }
-            - script.execute: s2f_render_status
+                // nach 10 min nachsehen, ob die Integration aktualisiert wurde
+                if (doc["p"].size() > 0) id(s2f_legacy_until) = std::max<uint32_t>(millis() + 600000UL, 1);
+                id(s2f_store).execute(s);
           on_error:
             - lambda: |-
                 id(s2f_pending_since) = 0;
                 ESP_LOGW("s2f", "calendar.get_events: %s", error.c_str());
                 id(s2f_err) = "Home Assistant: " + error;
             - script.execute: s2f_render_status
+
+  # Integration ab 1.5.0
+  - id: s2f_fetch_overview
+    then:
+      - homeassistant.action:
+          action: firlus_schichtplan.get_overview
+          data:
+            days: "7"
+          capture_response: true
+          response_template: |-
+            {%- set wd = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] -%}
+            {%- macro clean(t, n) -%}
+            {{ t | string | regex_replace('[^ -~\u00a0-\u024f\u2013-\u2026€]', '') | regex_replace(' +', ' ') | trim | truncate(n, true, '…', 0) }}
+            {%- endmacro -%}
+            {%- macro span(a, b) -%}
+            {%- if a and b -%}{{ a }}–{{ b }}{%- elif a -%}ab {{ a }}{%- elif b -%}bis {{ b }}{%- else -%}ganztägig{%- endif -%}
+            {%- endmacro -%}
+            {%- macro names(x) -%}
+            {{ x.shifts | map(attribute='title') | join(', ') }}{{ ' +' ~ x.more_shifts if x.more_shifts is defined }}
+            {%- endmacro -%}
+            {%- macro what(day, i, word) -%}
+            {%- set x = day.persons[i] -%}
+            {%- set own = day.events | selectattr('person', 'eq', i) | map(attribute='title') | list -%}
+            {%- if x.shifts -%}{{ names(x) }}
+            {%- elif x.status == 'free' -%}Frei
+            {%- elif x.status == 'work' -%}{{ own[0] if own else 'Dienst' }}
+            {%- else -%}Kein Plan für {{ word }}
+            {%- endif -%}
+            {%- endmacro -%}
+            {%- macro when(x) -%}
+            {%- set t = x.shifts | selectattr('start') | selectattr('end') | list -%}
+            {%- if t -%}{{ t[0].start }}–{{ t[-1].end }}{%- endif -%}
+            {%- endmacro -%}
+            {%- set r = response -%}
+            {%- set ns = namespace(p=[], d=[]) -%}
+            {%- for p in r.persons -%}
+            {%- set i = loop.index0 -%}
+            {%- set a = r.days[0] -%}
+            {%- set b = r.days[1] -%}
+            {%- set ns.p = ns.p + [{'n': clean(p.name, 40), 'c': p.color or '',
+                'h': clean(what(a, i, 'heute'), 80), 'hz': when(a.persons[i]), 'f': 1 if a.persons[i].status == 'free' else 0,
+                'm': clean(what(b, i, 'morgen'), 80), 'mz': when(b.persons[i]), 'g': 1 if b.persons[i].status == 'free' else 0}] -%}
+            {%- endfor -%}
+            {%- for day in r.days -%}
+            {%- set l = namespace(e=[], free=[]) -%}
+            {%- for x in day.persons -%}
+            {%- set name = r.persons[loop.index0].name -%}
+            {%- for s in x.shifts -%}
+            {%- set l.e = l.e + [{'z': span(s.start, s.end), 's': clean(name ~ ': ' ~ s.title, 90), 'c': s.color or ''}] -%}
+            {%- endfor -%}
+            {%- if x.more_shifts is defined -%}
+            {%- set l.e = l.e + [{'z': '', 's': clean(name ~ ': weitere Schichten: ' ~ x.more_shifts, 90), 'c': ''}] -%}
+            {%- endif -%}
+            {%- if x.status == 'free' and not x.shifts -%}{%- set l.free = l.free + [name] -%}{%- endif -%}
+            {%- endfor -%}
+            {%- for e in day.events -%}
+            {%- set l.e = l.e + [{'z': span(e.start, e.end), 's': clean(r.persons[e.person].name ~ ': ' ~ e.title, 90), 'c': e.color or ''}] -%}
+            {%- endfor -%}
+            {%- if day.more_events is defined -%}
+            {%- set l.e = l.e + [{'z': '', 's': 'Weitere Termine: ' ~ day.more_events, 'c': ''}] -%}
+            {%- endif -%}
+            {%- if l.free -%}{%- set l.e = l.e + [{'z': 'frei', 's': clean(l.free | join(', '), 90), 'c': ''}] -%}{%- endif -%}
+            {%- if l.e -%}
+            {%- set head = 'Heute' if loop.first else 'Morgen' if loop.index == 2 else wd[day.weekday - 1] -%}
+            {%- set ns.d = ns.d + [{'t': head ~ ' ' ~ day.date[8:10] ~ '.' ~ day.date[5:7] ~ '.', 'e': l.e}] -%}
+            {%- endif -%}
+            {%- endfor -%}
+            {%- set u = r.updated_at or '' -%}
+            {{ {'p': ns.p, 'd': ns.d, 'u': u[8:10] ~ '.' ~ u[5:7] ~ '. ' ~ u[11:16] if u else '',
+                'c': 1 if is_state('binary_sensor.familie_gemeinsam_frei', 'on') else 0, 'x': r.more_persons | default(0)} | to_json }}
+          on_success:
+            - lambda: |-
+                std::string s;
+                JsonVariantConst r = response["response"];
+                if (r.is<const char *>()) s = r.as<std::string>(); else serializeJson(r, s);
+                id(s2f_store).execute(s);
+          on_error:
+            - lambda: |-
+                if (error.find("not found") != std::string::npos || error.find("not_found") != std::string::npos ||
+                    error.find("nicht gefunden") != std::string::npos) {
+                  ESP_LOGD("s2f", "get_overview fehlt (Integration vor 1.5.0), nehme den Kalender");
+                  id(s2f_fetch_calendar).execute();
+                  return;
+                }
+                id(s2f_pending_since) = 0;
+                ESP_LOGW("s2f", "get_overview: %s", error.c_str());
+                id(s2f_err) = "Home Assistant: " + error;
+                id(s2f_render_status).execute();
+
+  # aufbereitete Antwort übernehmen, neu zeichnen nur bei Änderung
+  - id: s2f_store
+    parameters:
+      answer: string
+    then:
+      - lambda: |-
+          id(s2f_pending_since) = 0;
+          id(s2f_last_ok) = std::max<uint32_t>(millis(), 1);
+          id(s2f_err) = "";
+          if (answer != id(s2f_body)) {
+            id(s2f_body) = answer;
+            id(s2f_render).execute();
+          }
+      - script.execute: s2f_render_status
 
   # Statuszeile oben rechts und Hinweis statt Inhalt
   - id: s2f_render_status
@@ -161,6 +284,8 @@ script:
             std::string u = doc["u"] | "";
             status = u.empty() ? std::string("Stand unbekannt") : "Stand " + u;
             if ((doc["c"] | 0) == 1) status = "Heute haben alle frei  ·  " + status;
+            int more = doc["x"] | 0;
+            if (more > 0) status = "Weitere Personen: " + std::to_string(more) + "  ·  " + status;
             if (doc["p"].size() == 0)
               hint = "In Home Assistant sind noch keine Pläne angekommen. Integration „Shift2Family“ einrichten und in der App übertragen.";
           }
@@ -212,23 +337,36 @@ script:
             lv_obj_set_x(l, x);
             return l;
           };
+          // schmaler Farbbalken links; Farbe kann fehlen
+          auto bar = [&](lv_obj_t *parent, const char *hex, int x, int h) -> lv_obj_t * {
+            if (strlen(hex) != 7) return nullptr;
+            lv_obj_t *o = lv_obj_create(parent);
+            lv_obj_set_size(o, 5, h);
+            lv_obj_set_x(o, x);
+            lv_obj_set_style_radius(o, 2, LV_PART_MAIN);
+            lv_obj_set_style_border_width(o, 0, LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_MAIN);
+            lv_obj_set_style_bg_color(o, lv_color_hex(strtoul(hex + 1, nullptr, 16)), LV_PART_MAIN);
+            return o;
+          };
           JsonArrayConst people = doc["p"];
           int n = people.size(), cols = n < 1 ? 1 : (n > 4 ? 3 : n);
           int cw = (W - (cols - 1) * 10) / cols, iw = cw - 22;
           for (JsonObjectConst p : people) {
             lv_obj_t *c = box(root, cw, true);
             lv_obj_set_height(c, 150);
-            text(c, p["n"] | "", 0, iw, 0xe6b95c, true);
+            int nx = bar(c, p["c"] | "", 0, 24) == nullptr ? 0 : 14;
+            text(c, p["n"] | "", nx, iw - nx, 0xe6b95c, true);
             const char *head[2] = {"Heute", "Morgen"};
             const char *what[2] = {p["h"] | "", p["m"] | ""};
             const char *when[2] = {p["hz"] | "", p["mz"] | ""};
-            bool is_free = (p["f"] | 0) == 1;
+            bool is_free[2] = {(p["f"] | 0) == 1, (p["g"] | 0) == 1};
             for (int i = 0; i < 2; i++) {
               int y = 30 + i * 50;
               lv_obj_set_y(text(c, head[i], 0, 64, 0x8fa5a3, false), y);
               lv_obj_t *z = text(c, when[i], 68, iw - 68, 0x8fa5a3, false);
               lv_obj_set_y(z, y);
-              lv_obj_set_y(text(c, what[i], 0, iw, i == 0 && is_free ? 0x25b366 : 0xeef0e8, false), y + 23);
+              lv_obj_set_y(text(c, what[i], 0, iw, is_free[i] ? 0x25b366 : 0xeef0e8, false), y + 23);
             }
           }
           for (JsonObjectConst d : doc["d"].as<JsonArrayConst>()) {
@@ -237,6 +375,8 @@ script:
             int y = 0;
             for (JsonObjectConst e : d["e"].as<JsonArrayConst>()) {
               lv_obj_set_y(text(c, e["z"] | "", 156, 130, 0x8fa5a3, false), y);
+              lv_obj_t *b = bar(c, e["c"] | "", 280, 19);
+              if (b != nullptr) lv_obj_set_y(b, y + 2);
               lv_obj_set_y(text(c, e["s"] | "", 292, W - 20 - 292, 0xeef0e8, false), y);
               y += 26;
             }

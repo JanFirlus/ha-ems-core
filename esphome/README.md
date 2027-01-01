@@ -190,16 +190,23 @@ Voraussetzungen:
 - Beim ESPHome-Gerät **„Aktionen ausführen“** erlaubt (wie fürs EMS).
 
 Personen muss man nicht eintragen, das Display übernimmt alle aus der
-Integration. Es fragt einmal pro Minute die Aktion `calendar.get_events` für
-`calendar.familienplaner` ab; Notizen und Orte der Termine verlassen Home
-Assistant dabei nicht. Heißt der Kalender bei dir anders, `s2f_calendar`
-setzen.
+Integration. Es fragt einmal pro Minute ab; Notizen und Orte der Termine
+verlassen Home Assistant dabei nicht. Welcher Weg genutzt wird, entscheidet
+das Display selbst:
+
+- **Ab Integration 1.5.0**: Aktion `firlus_schichtplan.get_overview`. Mit
+  Farben je Person und Eintrag, und auch für morgen und die Folgetage ist klar,
+  wer frei hat. Höchstens 6 Personen.
+- **Davor**: `calendar.get_events` für `calendar.familienplaner`, ohne Farben.
+  Heißt der Kalender bei dir anders, `s2f_calendar` setzen. Nach einem Update
+  der Integration stellt sich das Display innerhalb von etwa 10 Minuten um,
+  neu flashen muss man dafür nicht.
 
 | Anzeige | Bedeutung |
 |---|---|
-| Frei (grün) | Shift2Family kennt den Plan für heute, und er ist frei |
-| Kein Plan für heute | Der Schichtplan ist für heute nicht gepflegt, also **nicht** sicher frei |
-| Keine Schicht eingetragen | Für morgen steht keine Schicht im Plan |
+| Frei (grün) | Shift2Family kennt den Plan für diesen Tag, und er ist frei |
+| Kein Plan für heute / morgen | Der Schichtplan ist für den Tag nicht gepflegt, also **nicht** sicher frei |
+| Keine Schicht eingetragen | Nur vor Integration 1.5.0: für morgen steht keine Schicht im Plan, ob frei ist, weiß das Display nicht |
 | In Home Assistant sind noch keine Pläne angekommen | Integration fehlt oder die App hat noch nichts übertragen |
 | Keine Verbindung zu Home Assistant | Nach 15 min ohne Verbindung blendet das Display die Pläne aus, damit „Heute“ nicht falsch wird |
 
@@ -409,7 +416,7 @@ mit Home Assistant.
 | `ems_ui_width` / `ems_ui_height` | `800` / `480` | Bildschirmgröße; Home-Panel `1024` / `600` |
 | `home_poll_interval` | `3` | Home-Panel: Abfrage der Räume in Sekunden (gedimmt 15 s) |
 | `home_top`, `home_rail`, `home_tile_w`, `home_tile_h`, `home_chips_x`, `home_chips_w`, `home_date_x`, `home_hide_date` | Werte für 10" | Home-Panel: Maße der Kopfzeile, Raumleiste und Kacheln; `home-panel-5.yaml` setzt sie für 800×480 |
-| `s2f_calendar` / `s2f_poll_interval` | `calendar.familienplaner` / `60s` | Seite Shift2Family: Kalender in Home Assistant und Abfrageintervall |
+| `s2f_calendar` / `s2f_poll_interval` | `calendar.familienplaner` / `60s` | Seite Shift2Family: Kalender in Home Assistant (nur vor Integration 1.5.0) und Abfrageintervall |
 | `home_return_after_s` | `300` | Home-Panel: zurück zur Hauptansicht nach so vielen Sekunden ohne Berührung (0 = nie) |
 
 ## Fehlersuche

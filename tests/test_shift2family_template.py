@@ -12,8 +12,9 @@ PAGE = Path(__file__).parent.parent / "esphome/packages/ui/shift2family-page.yam
 CAL = "calendar.familienplaner"
 
 
-def template() -> str:
-    block = PAGE.read_text("utf-8").split("response_template: |-\n")[1].split("          on_success:")[0]
+def template(number: int = 1) -> str:
+    """1 = calendar.get_events (Integration vor 1.5.0), 2 = get_overview."""
+    block = PAGE.read_text("utf-8").split("response_template: |-\n")[number].split("          on_success:")[0]
     text = "\n".join(line[12:] for line in block.splitlines())
     return text.replace("${s2f_calendar}", CAL)
 
@@ -79,3 +80,34 @@ async def test_events(hass) -> None:
 
 async def test_without_integration(hass) -> None:
     assert render(hass) == {"p": [], "d": [], "u": "", "c": 0}
+
+
+async def test_overview(hass) -> None:
+    def day(date, weekday, persons, events=(), **more):
+        return {"date": date, "weekday": weekday, "persons": persons, "events": list(events), **more}
+
+    night = {"title": "Nacht", "start": "22:00", "end": "06:00", "color": "#4B5D9B"}
+    free, unknown, work = ({"status": s, "shifts": []} for s in ("free", "unknown", "work"))
+    overview = {
+        "version": 1, "title": "Shift2Family", "now": "2026-03-02T12:00:00+01:00",
+        "updated_at": "2026-03-02T11:42:10+01:00", "more_persons": 2,
+        "persons": [{"name": "Alex", "short": "AL", "color": "#4E79A7"}, {"name": "Kim", "short": "KI", "color": "#F28E2B"}],
+        "days": [
+            day("2026-03-02", 1, [{"status": "work", "shifts": [night], "more_shifts": 1}, unknown],
+                [{"person": 1, "title": "Messe 🎉", "start": "18:00", "end": None, "color": None}]),
+            day("2026-03-03", 2, [free, work], [{"person": 1, "title": "Dienstreise", "start": None, "end": None, "color": None}], more_events=3),
+            day("2026-03-04", 3, [unknown, unknown]),
+        ],
+    }
+    result = Template(template(2), hass).async_render({"response": overview}, strict=True)
+    alex, kim = result["p"]
+    assert alex == {"n": "Alex", "c": "#4E79A7", "h": "Nacht +1", "hz": "22:00–06:00", "f": 0, "m": "Frei", "mz": "", "g": 1}
+    assert (kim["h"], kim["f"], kim["m"], kim["g"]) == ("Kein Plan für heute", 0, "Dienstreise", 0)
+    today, tomorrow = result["d"]  # Tage ohne Einträge fehlen
+    assert today == {"t": "Heute 02.03.", "e": [
+        {"z": "22:00–06:00", "s": "Alex: Nacht", "c": "#4B5D9B"},
+        {"z": "", "s": "Alex: weitere Schichten: 1", "c": ""},
+        {"z": "ab 18:00", "s": "Kim: Messe", "c": ""},
+    ]}
+    assert [e["z"] for e in tomorrow["e"]] == ["ganztägig", "", "frei"] and tomorrow["e"][2]["s"] == "Alex"
+    assert (result["u"], result["x"]) == ("02.03. 11:42", 2)
